@@ -2,11 +2,21 @@
 const coffeeModalDebugMode = false;
 
 // --- Ustawienia Częstotliwości i Czasu ---
-const coffeeExperimentName = 'coffee_popup_idle_threshold_v2';
+const coffeeExperimentName = 'coffee_popup_copy_v1';
 const coffeeExperimentVariants = [
-    { key: 'idle20_2', label: '20 s + 2 s bezczynności', seconds: 20, idleSeconds: 2 },
-    { key: 'idle20_8', label: '20 s + 8 s bezczynności', seconds: 20, idleSeconds: 8 }
+    { key: 'control', label: 'Komunikat obecny · 20 s + 2 s bezczynności', seconds: 20, idleSeconds: 2 },
+    { key: 'support_v1', label: 'Wsparcie rozwoju map · 20 s + 2 s bezczynności', seconds: 20, idleSeconds: 2 }
 ];
+const coffeeCopyTreatment = {
+    pl: {
+        support: 'Będzie mi miło, jeśli wesprzesz rozwój Map Wirtualnych Szlaków symboliczną kawą ☕',
+        benefit: 'Twoje wsparcie pomaga utrzymywać mapy i tworzyć kolejne przydatne funkcje.'
+    },
+    en: {
+        support: 'If you find the maps useful, you can support the development of Wirtualne Szlaki with a small coffee ☕',
+        benefit: 'Your support helps maintain the maps and create more useful features.'
+    }
+};
 const coffeeExperimentEndpoint = '/stat/modal-coffee/collect.php';
 const minMapInteractionsToTrigger = 3;    // minimalna liczba interakcji z mapą, aby uruchomić odliczanie
 const intervalInHours = 24;               // minimalna przerwa między pokazaniami (w godzinach)
@@ -100,6 +110,38 @@ function getCoffeeExperimentContext() {
 }
 
 const coffeeExperimentContext = getCoffeeExperimentContext();
+
+function applyCoffeeCopyVariant(variantKey) {
+    const slots = document.querySelectorAll('#modal-coffee [data-coffee-copy-slot]');
+    if (!slots.length) {
+        return;
+    }
+
+    if (!window.coffeeOriginalCopy) {
+        window.coffeeOriginalCopy = {};
+        slots.forEach(function (slot) {
+            window.coffeeOriginalCopy[slot.getAttribute('data-coffee-copy-slot')] = slot.textContent;
+        });
+    }
+
+    slots.forEach(function (slot) {
+        const key = slot.getAttribute('data-coffee-copy-slot');
+        slot.textContent = window.coffeeOriginalCopy[key] || slot.textContent;
+    });
+
+    if (variantKey !== 'support_v1') {
+        return;
+    }
+
+    const language = (document.documentElement.lang || 'pl').toLowerCase().slice(0, 2);
+    const copy = coffeeCopyTreatment[language] || coffeeCopyTreatment.pl;
+    ['support', 'benefit'].forEach(function (key) {
+        const slot = document.querySelector('#modal-coffee [data-coffee-copy-slot="' + key + '"]');
+        if (slot) {
+            slot.textContent = copy[key];
+        }
+    });
+}
 
 function getCoffeeDeviceType() {
     const width = window.innerWidth || document.documentElement.clientWidth || 0;
@@ -276,6 +318,7 @@ function showCoffeePopup(state) {
     }
 
     coffeePopupOpenSource = 'map_interaction';
+    applyCoffeeCopyVariant(coffeeExperimentContext.variantKey);
     $('#modal-coffee').modal('open');
     sendCoffeeModalShownEvent();
     popupAlreadyShownThisSession = true;
@@ -611,6 +654,7 @@ function attachCoffeeButtonObserver() {
             return;
         }
 
+        applyCoffeeCopyVariant('control');
         coffeePopupOpenSource = 'manual';
         sendGA4Event(buttonClickEventName, 'Postaw_kawe_przycisk');
 
@@ -896,6 +940,7 @@ function attachFileDownloadObserver() {
 attachCoffeeButtonObserver();
 
 $(document).ready(function () {
+    applyCoffeeCopyVariant('control');
     $('#modal-coffee').modal({
         preventScrolling: false,
         onOpenStart: function () {
