@@ -39,10 +39,40 @@
                                 data-full-width-responsive="true"></ins>
                             </div>
                             <script>
-                                var sidebarAd = document.querySelector('#wsmap-content .wsmap-left-ad .adsbygoogle');
-                                if (sidebarAd && sidebarAd.getBoundingClientRect().width > 0) {
-                                    (window.adsbygoogle = window.adsbygoogle || []).push({});
-                                }
+                                (function () {
+                                    function initializeSidebarAdWhenVisible() {
+                                        var sidebarAd = document.querySelector('#wsmap-content .wsmap-left-ad .adsbygoogle');
+                                        if (!sidebarAd) return;
+
+                                        var resizeObserver = null;
+
+                                        function tryInitialize() {
+                                            if (sidebarAd.dataset.wsmapAdInitialized === 'true') return true;
+                                            if (sidebarAd.getBoundingClientRect().width <= 0) return false;
+
+                                            sidebarAd.dataset.wsmapAdInitialized = 'true';
+                                            if (resizeObserver) resizeObserver.disconnect();
+                                            window.removeEventListener('resize', tryInitialize);
+                                            (window.adsbygoogle = window.adsbygoogle || []).push({});
+                                            return true;
+                                        }
+
+                                        if (tryInitialize()) return;
+
+                                        if (typeof ResizeObserver === 'function') {
+                                            resizeObserver = new ResizeObserver(tryInitialize);
+                                            resizeObserver.observe(sidebarAd);
+                                        } else {
+                                            window.addEventListener('resize', tryInitialize);
+                                        }
+                                    }
+
+                                    if (document.readyState === 'loading') {
+                                        document.addEventListener('DOMContentLoaded', initializeSidebarAdWhenVisible, { once: true });
+                                    } else {
+                                        initializeSidebarAdWhenVisible();
+                                    }
+                                })();
                             </script>
                             <div id="search-header"></div>
                             {$page.content}
