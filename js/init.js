@@ -1,11 +1,58 @@
 var searchDropdown, mapDropdown;
 
+window.wsMapGetVisibleHeaderBottom = function () {
+  var viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+  var bottom = 0;
+  [document.querySelector('.navbar-fixed nav'), document.getElementById('announcement-bar')].forEach(function (element) {
+    if (!element) return;
+    var style = window.getComputedStyle(element);
+    var rect = element.getBoundingClientRect();
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0 ||
+        rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= viewportHeight) return;
+    bottom = Math.max(bottom, Math.min(rect.bottom, viewportHeight));
+  });
+  return bottom;
+};
+
+function notifyWsMapHeaderGeometryChange() {
+  window.dispatchEvent(new Event('wsmap:header-geometry-change'));
+}
+function initWsMapViewportHeight() {
+  if (!document.querySelector('#map, #map-3d')) return;
+  var property = '--wsmap-map-ui-height';
+  function updateMapViewportHeight() {
+    var nextHeight = window.innerWidth <= 1024
+      ? Math.ceil(window.wsMapGetVisibleHeaderBottom()) + 'px'
+      : '';
+    var currentHeight = document.documentElement.style.getPropertyValue(property).trim();
+    if (nextHeight) document.documentElement.style.setProperty(property, nextHeight);
+    else document.documentElement.style.removeProperty(property);
+    if (currentHeight !== nextHeight) window.dispatchEvent(new Event('resize'));
+  }
+  updateMapViewportHeight();
+  window.addEventListener('resize', updateMapViewportHeight, { passive: true });
+  window.addEventListener('orientationchange', updateMapViewportHeight, { passive: true });
+  window.addEventListener('wsmap:header-geometry-change', updateMapViewportHeight);
+}
+
 
 
 
 
 (function ($) {
   $(function () {
+
+    const headerNodes = [document.querySelector('.navbar-fixed nav'), document.getElementById('announcement-bar')].filter(Boolean);
+    if (headerNodes.length) {
+      if ('ResizeObserver' in window) {
+        const headerObserver = new ResizeObserver(notifyWsMapHeaderGeometryChange);
+        headerNodes.forEach(function (element) { headerObserver.observe(element); });
+      }
+      window.addEventListener('resize', notifyWsMapHeaderGeometryChange, { passive: true });
+      window.addEventListener('orientationchange', notifyWsMapHeaderGeometryChange, { passive: true });
+      const announcementBar = document.getElementById('announcement-bar');
+      if (announcementBar) announcementBar.addEventListener('transitionend', notifyWsMapHeaderGeometryChange);
+    }
 
     // Nie blokuj przewijania strony przy modalach. Reklamy winietowe AdSense
     // mogą otworzyć się podczas interakcji z modalem i błędnie przywrócić
@@ -18,10 +65,44 @@ var searchDropdown, mapDropdown;
 
     $('.tooltipped').tooltip();
 
+    initWsMapViewportHeight();
+
     if (window.innerWidth <= 1024) { // Uruchamia się dla urządzeń mobilnych i tabletów (do 1024px szerokości)
+      const pushpinOffset = function () {
+        return Math.ceil(window.wsMapGetVisibleHeaderBottom() + 34);
+      };
       $('.pushpin').pushpin({
         top: 600,
-        offset: 90
+        offset: pushpinOffset()
+      });
+      $('.pushpin').each(function () {
+        const instance = M.Pushpin.getInstance(this);
+        if (!instance) return;
+        const updatePushpinOffset = function () {
+          const offset = pushpinOffset();
+          if (instance.options.offset !== offset) {
+            instance.options.offset = offset;
+            if (instance.el.classList.contains('pinned')) instance.el.style.top = offset + 'px';
+            else instance._updatePosition();
+          }
+          const buttonRect = instance.el.getBoundingClientRect();
+          const coversMapContent = [
+            document.querySelector('.wsmap-mobile-ad-placement'),
+            document.querySelector('#map-3d, #map')
+          ].some(function (element) {
+            if (!element) return false;
+            const rect = element.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && buttonRect.bottom > rect.top &&
+              buttonRect.top < rect.bottom && buttonRect.right > rect.left && buttonRect.left < rect.right;
+          });
+          const visibility = coversMapContent ? 'hidden' : '';
+          const pointerEvents = coversMapContent ? 'none' : '';
+          if (instance.el.style.visibility !== visibility) instance.el.style.visibility = visibility;
+          if (instance.el.style.pointerEvents !== pointerEvents) instance.el.style.pointerEvents = pointerEvents;
+        };
+        window.addEventListener('wsmap:header-geometry-change', updatePushpinOffset);
+        window.addEventListener('resize', updatePushpinOffset, { passive: true });
+        window.addEventListener('scroll', updatePushpinOffset, { passive: true });
       });
     }
     $('.dropdown-trigger').dropdown({

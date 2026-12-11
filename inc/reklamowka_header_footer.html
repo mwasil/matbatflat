@@ -1,18 +1,47 @@
-<div class="ad-container">
-  <ins class="adsbygoogle reklamowka_header_footer"
-       style="display:block;"
-       data-ad-client="ca-pub-6601178235337602"
-       data-ad-slot="8597868913"
-       data-ad-format="auto"
-       data-full-width-responsive="true"></ins>
+<div class="ad-container wsmap-map-ad-container">
+  <template class="wsmap-mobile-ad-template">
+    <div class="reklamowka_header_footer wsmap-mobile-ad-placement" style="display:block;width:100%;max-width:100%;min-height:50px;margin:0 auto;padding:0">
+      <ins class="adsbygoogle wsmap-mobile-ad-unit"
+           style="display:block" data-ad-format="auto" data-full-width-responsive="true"
+           data-ad-client="ca-pub-6601178235337602"
+           data-ad-slot="9843876903"></ins>
+    </div>
+  </template>
+  <template class="wsmap-desktop-ad-template">
+    <div class="reklamowka_header_footer">
+      <ins class="adsbygoogle wsmap-manual-ad"
+           style="display:block"
+           data-ad-client="ca-pub-6601178235337602"
+           data-ad-slot="8597868913"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+    </div>
+  </template>
 </div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  const isDesktop = matchMedia('(min-width: 993px)').matches;
-  const ins = document.querySelector('.reklamowka_header_footer');
+  const container = document.querySelector('.wsmap-map-ad-container');
+  if (!container || document.body.classList.contains('static')) return;
 
-  ins.setAttribute('data-ad-slot', isDesktop ? '8597868913' : '8793509728');
+  const isDesktop = matchMedia('(min-width: 993px)').matches;
+  const template = container.querySelector(isDesktop ? '.wsmap-desktop-ad-template' : '.wsmap-mobile-ad-template');
+  if (!template) return;
+
+  const map = document.querySelector('#map-3d, #map');
+  const placement = template.content.firstElementChild.cloneNode(true);
+  if (!isDesktop && map) {
+    map.parentNode.insertBefore(placement, map);
+    container.hidden = true;
+  } else {
+    container.appendChild(placement);
+  }
+  const ad = placement.querySelector('ins.adsbygoogle');
+  if (!ad || ad.getBoundingClientRect().width <= 0) return;
+
+  const adRegion = container.closest('.iframe-hidden[aria-hidden="true"]');
+  if (adRegion) adRegion.removeAttribute('aria-hidden');
+
   (window.adsbygoogle = window.adsbygoogle || []).push({});
 });
 </script>
