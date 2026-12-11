@@ -47,16 +47,34 @@
     if (ins.getBoundingClientRect().width <= 0) return;
     ins.dataset.wsmapAdInitialized = 'true';
 
-    const updateAnchorOffset = () => {
+    const updateMapLayoutGeometry = () => {
       if (!map || !target || !target.classList.contains('is-active') || !target.isConnected) return;
+      const headerBottom = window.wsMapGetVisibleHeaderBottom();
       const adFlowOffset = target.classList.contains('is-unfilled')
         ? 0
-        : map.getBoundingClientRect().top - target.getBoundingClientRect().top;
-      const stickyNav = document.querySelector('.navbar-fixed nav');
-      const stickyNavBottom = stickyNav && getComputedStyle(stickyNav).position === 'fixed'
-        ? Math.max(0, stickyNav.getBoundingClientRect().bottom)
-        : 0;
-      map.style.scrollMarginTop = Math.max(0, Math.ceil(stickyNavBottom + adFlowOffset)) + 'px';
+        : Math.max(0, map.getBoundingClientRect().top - target.getBoundingClientRect().top);
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      const snapRow = map.closest('.resizable-columns-row');
+      const wasSnapAligned = snapRow && Math.abs(snapRow.getBoundingClientRect().bottom - viewportHeight) <= 2;
+      const mapHeight = Math.max(160, Math.floor(viewportHeight - headerBottom - adFlowOffset - 1));
+      const heightChanged = Math.abs(map.getBoundingClientRect().height - mapHeight) > 0.5;
+
+      if (heightChanged) map.style.height = mapHeight + 'px';
+      map.style.scrollMarginTop = Math.ceil(headerBottom + adFlowOffset) + 'px';
+      if (heightChanged && wasSnapAligned) {
+        window.scrollBy(0, snapRow.getBoundingClientRect().bottom - viewportHeight);
+      }
+      if (heightChanged) window.dispatchEvent(new Event('resize'));
+    };
+
+    let geometryUpdatePending = false;
+    const scheduleMapLayoutGeometry = () => {
+      if (geometryUpdatePending) return;
+      geometryUpdatePending = true;
+      requestAnimationFrame(() => {
+        geometryUpdatePending = false;
+        updateMapLayoutGeometry();
+      });
     };
 
     if (mobilePlacement) {
@@ -64,8 +82,7 @@
         if (ins.getAttribute('data-ad-status') !== 'unfilled') return;
         target.classList.add('is-unfilled');
         target.setAttribute('aria-hidden', 'true');
-        map.style.scrollMarginTop = '0px';
-        requestAnimationFrame(updateAnchorOffset);
+        requestAnimationFrame(scheduleMapLayoutGeometry);
       };
       const statusObserver = new MutationObserver(collapseUnfilledSlot);
       statusObserver.observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] });
@@ -76,11 +93,13 @@
     (window.adsbygoogle = window.adsbygoogle || []).push({});
 
     if (target && target.classList.contains('is-active')) {
-      requestAnimationFrame(updateAnchorOffset);
+      requestAnimationFrame(scheduleMapLayoutGeometry);
       if ('ResizeObserver' in window) {
-        new ResizeObserver(updateAnchorOffset).observe(target);
+        new ResizeObserver(scheduleMapLayoutGeometry).observe(target);
       }
-      window.addEventListener('resize', updateAnchorOffset, { passive: true });
+      window.addEventListener('resize', scheduleMapLayoutGeometry, { passive: true });
+      window.addEventListener('orientationchange', scheduleMapLayoutGeometry, { passive: true });
+      window.addEventListener('wsmap:header-geometry-change', scheduleMapLayoutGeometry);
     }
   }, { once: true });
 })();
