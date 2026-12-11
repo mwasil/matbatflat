@@ -23,10 +23,14 @@
   let isProgrammaticScroll = false; 
   const isMobileSnapViewport = () => window.matchMedia('(max-width: 992px)').matches;
   const MOBILE_SCROLL_IDLE_DELAY = 220;
+  const MOBILE_SCROLL_END_FALLBACK_DELAY = 800;
+  const supportsNativeScrollEnd = ('onscrollend' in window) || ('onscrollend' in document);
   let pendingMobileSnap = false;
   let pendingCtaSnap = false;
   let mobileSnapActive = false;
   let mobileScrollIdleTimer = null;
+  let mobileScrollRevision = 0;
+  let mobileSnapTargetY = 0;
   let touchStartedOnMap = false;
   let hasUserInteractionSinceSnap = false;
   let mobileSnapDidMove = false;
@@ -68,18 +72,23 @@
     needsToExitSnapZone = false;
     pendingMobileSnap = false;
     pendingCtaSnap = false;
-    const targetY = getSnapTargetY();
-    mobileSnapDidMove = Math.abs(window.scrollY - targetY) > 1;
+    mobileSnapTargetY = getSnapTargetY();
+    mobileSnapDidMove = Math.abs(window.scrollY - mobileSnapTargetY) > 1;
     mobileSnapActive = true;
-    window.scrollTo({ top: targetY, behavior: 'smooth' });
-    mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_IDLE_DELAY);
+    if (!mobileSnapDidMove) return finishMobileSnap();
+    window.scrollTo({ top: mobileSnapTargetY, behavior: 'smooth' });
+    mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_END_FALLBACK_DELAY);
   }
 
   function onMobileScrollEnd() {
     if (!isMobileSnapViewport()) return;
     if (mobileSnapActive) {
-      clearTimeout(mobileScrollIdleTimer);
-      return finishMobileSnap();
+      if (Math.abs(window.scrollY - mobileSnapTargetY) <= 2) {
+        clearTimeout(mobileScrollIdleTimer);
+        return finishMobileSnap();
+      }
+      mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_END_FALLBACK_DELAY);
+      return;
     }
     if (pendingCtaSnap) {
       clearTimeout(mobileScrollIdleTimer);
@@ -88,6 +97,31 @@
     }
     clearTimeout(mobileScrollIdleTimer);
     if (pendingMobileSnap && !holding && !isReleased && !needsToExitSnapZone) startMobileSnap(false);
+  }
+
+  function scheduleMobileScrollFallback() {
+    clearTimeout(mobileScrollIdleTimer);
+    if (!supportsNativeScrollEnd || mobileSnapActive) {
+      mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_END_FALLBACK_DELAY);
+    }
+  }
+
+  function onNativeMobileScrollEnd() {
+    if (!isMobileSnapViewport() || pendingCtaSnap) return;
+    const revisionAtEnd = mobileScrollRevision;
+    requestAnimationFrame(() => {
+      if (revisionAtEnd !== mobileScrollRevision || pendingCtaSnap) return;
+      if (mobileSnapActive) {
+        if (Math.abs(window.scrollY - mobileSnapTargetY) <= 2) {
+          clearTimeout(mobileScrollIdleTimer);
+          finishMobileSnap();
+        }
+        return;
+      }
+      if (!pendingMobileSnap) return;
+      clearTimeout(mobileScrollIdleTimer);
+      onMobileScrollEnd();
+    });
   }
 
   function onMobileScroll() {
@@ -112,8 +146,7 @@
     }
     lastBottom = bottom;
     if (pendingMobileSnap) {
-      clearTimeout(mobileScrollIdleTimer);
-      mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_IDLE_DELAY);
+      scheduleMobileScrollFallback();
     }
   }
 
@@ -179,10 +212,10 @@
   // --- OBSŁUGA SCROLL (GŁÓWNA LOGIKA) ---
   function onScroll() {
     if (isMobileSnapViewport()) {
+      mobileScrollRevision++;
       if (mobileSnapActive) {
         lastBottom = row.getBoundingClientRect().bottom;
-        clearTimeout(mobileScrollIdleTimer);
-        mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_IDLE_DELAY);
+        scheduleMobileScrollFallback();
         return;
       }
       if (pendingCtaSnap) {
@@ -357,6 +390,8 @@
   }
   
   window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('scrollend', onNativeMobileScrollEnd);
+  document.addEventListener('scrollend', onNativeMobileScrollEnd);
   window.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('touchstart', onTouchStart, { passive: true });
   window.addEventListener('touchmove', onTouchMove, { passive: false });
