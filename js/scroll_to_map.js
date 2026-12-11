@@ -8,6 +8,7 @@
   // --- PARAMETRY KONFIGURACYJNE ---
   const HOLD_TIME = 1000; // ms - Czas blokady po złapaniu. Jak długo ma trzymać.
   const SNAP_WINDOW = 85; // px - Margines, w którym następuje łapanie. Siła "namagnesowania".
+  const MOBILE_SNAP_WINDOW = 180; // px - Szerszy zasięg przechwycenia dla mobilnego flicku.
   const MOBILE_BREAK_OFFSET = 100; // px - Offset dotyku/wheel potrzebny do natychmiastowego zwolnienia blokady.
   const RELEASE_GUARD_TIME = 1500; // ms - Czas "ochrony" po zwolnieniu, aby zapobiec ponownemu natychmiastowemu snapowi.
   // ---------------------------------
@@ -127,7 +128,14 @@
   function onMobileScroll() {
     const bottom = row.getBoundingClientRect().bottom;
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-    const inSnapWindow = Math.abs(bottom - viewportHeight) <= SNAP_WINDOW;
+    const inSnapWindow = Math.abs(bottom - viewportHeight) <= MOBILE_SNAP_WINDOW;
+
+    // Gest rozpoczęty na mapie należy do mapy; nie przechwytuj pan/zoom.
+    if (touchStartedOnMap) {
+      lastBottom = bottom;
+      return;
+    }
+
     if (isReleased || holding) { lastBottom = bottom; return; }
     if (needsToExitSnapZone) {
       if (!inSnapWindow) {
@@ -137,17 +145,25 @@
       lastBottom = bottom;
       return;
     }
+
     if (lastBottom !== null) {
       const previous = lastBottom - viewportHeight;
       const current = bottom - viewportHeight;
-      if (Math.abs(current) <= SNAP_WINDOW ||
-          (previous > SNAP_WINDOW && current <= SNAP_WINDOW) ||
-          (previous < -SNAP_WINDOW && current >= -SNAP_WINDOW)) pendingMobileSnap = true;
+      const crossedSnapWindow =
+        (previous > MOBILE_SNAP_WINDOW && current <= MOBILE_SNAP_WINDOW) ||
+        (previous < -MOBILE_SNAP_WINDOW && current >= -MOBILE_SNAP_WINDOW);
+
+      // Przejmij scroll raz przy wejściu w rozszerzoną strefę; nie czekaj,
+      // aż bezwładność wyniesie mapę poza cel i nie koryguj pozycji co klatkę.
+      if (Math.abs(current) <= MOBILE_SNAP_WINDOW || crossedSnapWindow) {
+        pendingMobileSnap = true;
+        lastBottom = bottom;
+        startMobileSnap(false);
+        return;
+      }
     }
+
     lastBottom = bottom;
-    if (pendingMobileSnap) {
-      scheduleMobileScrollFallback();
-    }
   }
 
   function releaseMobileHold() {
