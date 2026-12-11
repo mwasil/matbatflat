@@ -31,26 +31,31 @@
                             <section id="wsmap-search-section">
                             <p class="grey-text wsmap-last-update">Data ostatniej aktualizacji: {?= date('d-m-Y', strtotime('last Wednesday')) ?}</p>
                             <div class="wsmap-left-ad">
+                                <template class="wsmap-left-ad-template">
                                 <ins class="adsbygoogle"
                                 style="display:block"
                                 data-ad-client="ca-pub-6601178235337602"
                                 data-ad-slot="7586488772"
                                 data-ad-format="auto"
                                 data-full-width-responsive="true"></ins>
+                                </template>
                             </div>
                             <script>
                                 (function () {
                                     function initializeSidebarAdWhenVisible() {
-                                        var sidebarAd = document.querySelector('#wsmap-content .wsmap-left-ad .adsbygoogle');
-                                        if (!sidebarAd) return;
+                                        var sidebarContainer = document.querySelector('#wsmap-content .wsmap-left-ad');
+                                        var template = sidebarContainer && sidebarContainer.querySelector('template');
+                                        if (!template || document.body.classList.contains('static')) return;
 
                                         var resizeObserver = null;
 
                                         function tryInitialize() {
-                                            if (sidebarAd.dataset.wsmapAdInitialized === 'true') return true;
-                                            if (sidebarAd.getBoundingClientRect().width <= 0) return false;
+                                            if (sidebarContainer.dataset.wsmapAdInitialized === 'true') return true;
+                                            if (sidebarContainer.getBoundingClientRect().width <= 0 ||
+                                                getComputedStyle(sidebarContainer).visibility === 'hidden') return false;
 
-                                            sidebarAd.dataset.wsmapAdInitialized = 'true';
+                                            sidebarContainer.appendChild(template.content.cloneNode(true));
+                                            sidebarContainer.dataset.wsmapAdInitialized = 'true';
                                             if (resizeObserver) resizeObserver.disconnect();
                                             window.removeEventListener('resize', tryInitialize);
                                             (window.adsbygoogle = window.adsbygoogle || []).push({});
@@ -61,7 +66,7 @@
 
                                         if (typeof ResizeObserver === 'function') {
                                             resizeObserver = new ResizeObserver(tryInitialize);
-                                            resizeObserver.observe(sidebarAd);
+                                            resizeObserver.observe(sidebarContainer);
                                         } else {
                                             window.addEventListener('resize', tryInitialize);
                                         }
@@ -88,38 +93,7 @@
                     <div class="col s12 m12 l9 resizable-column right-column">
                             <section>
                             <h2 class="wsmpap-header grey-text">{$page.title} <span>(interaktywna mapa online)</span></h2>
-                            {if: !$wsStaticPhysicalMap}
-                            <style>
-                                .wsmap-map-mobile-ad-target {
-                                    --wsmap-map-ad-target-ready: 1;
-                                    display: none;
-                                }
-                                .wsmap-map-mobile-ad-target.is-active {
-                                    display: flow-root;
-                                    box-sizing: border-box;
-                                    width: 100%;
-                                    max-width: 320px;
-                                    min-height: 50px;
-                                    margin: 12px auto 24px;
-                                }
-                                .wsmap-map-mobile-ad-target.is-active .reklamowka_header_footer {
-                                    box-sizing: border-box;
-                                    width: 320px;
-                                    height: 50px !important;
-                                    min-height: 50px !important;
-                                    max-height: 50px !important;
-                                    padding: 0 !important;
-                                    margin: 0 auto !important;
-                                }
-                                .wsmap-map-mobile-ad-target.is-unfilled {
-                                    display: none !important;
-                                    min-height: 0;
-                                    margin: 0;
-                                }
-                            </style>
-                            <div class="wsmap-map-mobile-ad-target" data-wsmap-map-ad-target aria-hidden="true"></div>
-                            {/if}
-                            <div id="map"  class="scrollspy google-anno-skip" {if: $wsPhysicalMap3D}data-physical-map="{?= wsPhysicalMapPage($page['slug'])['key'] ?}"{/if}>
+<div id="map"  class="scrollspy google-anno-skip" {if: $wsPhysicalMap3D}data-physical-map="{?= wsPhysicalMapPage($page['slug'])['key'] ?}"{/if}>
                                 {if: !$wsStaticPhysicalMap}
                                 <picture id="static-map-container" >
                                         <!-- Mapa dla smartfonów -->
@@ -148,7 +122,7 @@
         {if: $wsPhysicalMap3D}
         <link rel="stylesheet" href="/3d/vendor/maplibre-gl/maplibre-gl.css">
         <link rel="stylesheet" href="/3d/css/physical-map-v4.css?v=20261002-shared1">
-        <link rel="stylesheet" href="/3d/css/physical-map-v5.css?v=20261119-world-fill3">
+        <link rel="stylesheet" href="/3d/css/physical-map-v5.css?v=20261211-mobile-ad-flow2">
         <link rel="stylesheet" href="/3d/plugins/geocoder.css?v=20260810c">
         <link rel="stylesheet" href="/3d/plugins/fullscreen.css?v=20260929-shared1">
         <link rel="stylesheet" href="/3d/plugins/location.css?v=20260810a">

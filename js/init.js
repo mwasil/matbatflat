@@ -17,6 +17,23 @@ window.wsMapGetVisibleHeaderBottom = function () {
 function notifyWsMapHeaderGeometryChange() {
   window.dispatchEvent(new Event('wsmap:header-geometry-change'));
 }
+function initWsMapViewportHeight() {
+  if (!document.querySelector('#map, #map-3d')) return;
+  var property = '--wsmap-map-ui-height';
+  function updateMapViewportHeight() {
+    var nextHeight = window.innerWidth <= 1024
+      ? Math.ceil(window.wsMapGetVisibleHeaderBottom()) + 'px'
+      : '';
+    var currentHeight = document.documentElement.style.getPropertyValue(property).trim();
+    if (nextHeight) document.documentElement.style.setProperty(property, nextHeight);
+    else document.documentElement.style.removeProperty(property);
+    if (currentHeight !== nextHeight) window.dispatchEvent(new Event('resize'));
+  }
+  updateMapViewportHeight();
+  window.addEventListener('resize', updateMapViewportHeight, { passive: true });
+  window.addEventListener('orientationchange', updateMapViewportHeight, { passive: true });
+  window.addEventListener('wsmap:header-geometry-change', updateMapViewportHeight);
+}
 
 
 
@@ -48,6 +65,8 @@ function notifyWsMapHeaderGeometryChange() {
 
     $('.tooltipped').tooltip();
 
+    initWsMapViewportHeight();
+
     if (window.innerWidth <= 1024) { // Uruchamia się dla urządzeń mobilnych i tabletów (do 1024px szerokości)
       const pushpinOffset = function () {
         return Math.ceil(window.wsMapGetVisibleHeaderBottom() + 34);
@@ -68,8 +87,8 @@ function notifyWsMapHeaderGeometryChange() {
           }
           const buttonRect = instance.el.getBoundingClientRect();
           const coversMapContent = [
-            document.querySelector('.wsmap-map-mobile-ad-target.is-active'),
-            document.getElementById('map')
+            document.querySelector('.wsmap-mobile-ad-placement'),
+            document.querySelector('#map-3d, #map')
           ].some(function (element) {
             if (!element) return false;
             const rect = element.getBoundingClientRect();
