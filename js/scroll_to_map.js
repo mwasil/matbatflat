@@ -11,7 +11,7 @@
   const MOBILE_BREAK_OFFSET = 100; // px - Offset dotyku/wheel potrzebny do natychmiastowego zwolnienia blokady.
   const RELEASE_GUARD_TIME = 1500; // ms - Czas "ochrony" po zwolnieniu, aby zapobiec ponownemu natychmiastowemu snapowi.
   // ---------------------------------
-  
+
   let holding = false;
   let isReleased = false; 
   let needsToExitSnapZone = false; // NOWOŚĆ: Blokuje łapanie, dopóki nie wyjedziemy poza SNAP_WINDOW
