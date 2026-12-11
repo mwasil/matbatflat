@@ -21,6 +21,122 @@
   let guardTimer = null;
   let touchStartY = null;
   let isProgrammaticScroll = false; 
+  const isMobileSnapViewport = () => window.matchMedia('(max-width: 992px)').matches;
+  const MOBILE_SCROLL_IDLE_DELAY = 220;
+  let pendingMobileSnap = false;
+  let pendingCtaSnap = false;
+  let mobileSnapActive = false;
+  let mobileScrollIdleTimer = null;
+  let touchStartedOnMap = false;
+  let hasUserInteractionSinceSnap = false;
+  let mobileSnapDidMove = false;
+  let mobileHapticFired = false;
+
+  function getSnapTargetY() {
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    const target = window.scrollY + row.getBoundingClientRect().bottom - viewportHeight;
+    const maxScrollY = Math.max(0, document.documentElement.scrollHeight - viewportHeight);
+    return Math.max(0, Math.min(maxScrollY, target));
+  }
+
+  function finishMobileSnap() {
+    if (!mobileSnapActive) return;
+    mobileSnapActive = false;
+    pendingMobileSnap = false;
+    clearTimeout(mobileScrollIdleTimer);
+    holding = true;
+    holdScrollY = window.scrollY;
+    lastBottom = row.getBoundingClientRect().bottom;
+
+    if (!mobileHapticFired && mobileSnapDidMove && hasUserInteractionSinceSnap && (('ontouchstart' in window) || navigator.maxTouchPoints > 0)) {
+      mobileHapticFired = true;
+      try { if (typeof navigator.vibrate === 'function') navigator.vibrate(15); } catch (e) {}
+    }
+    hasUserInteractionSinceSnap = false;
+    mobileSnapDidMove = false;
+    if (releaseTimer) clearTimeout(releaseTimer);
+    releaseTimer = setTimeout(() => { stopHold(); activateReleaseGuard(); }, HOLD_TIME);
+  }
+
+  function startMobileSnap(force) {
+    if (mobileSnapActive || (!force && (holding || isReleased || needsToExitSnapZone))) return;
+    clearTimeout(mobileScrollIdleTimer);
+    if (releaseTimer) clearTimeout(releaseTimer);
+    if (guardTimer) clearTimeout(guardTimer);
+    holding = false;
+    isReleased = false;
+    needsToExitSnapZone = false;
+    pendingMobileSnap = false;
+    pendingCtaSnap = false;
+    const targetY = getSnapTargetY();
+    mobileSnapDidMove = Math.abs(window.scrollY - targetY) > 1;
+    mobileSnapActive = true;
+    window.scrollTo({ top: targetY, behavior: 'smooth' });
+    mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_IDLE_DELAY);
+  }
+
+  function onMobileScrollEnd() {
+    if (!isMobileSnapViewport()) return;
+    if (mobileSnapActive) {
+      clearTimeout(mobileScrollIdleTimer);
+      return finishMobileSnap();
+    }
+    if (pendingCtaSnap) {
+      clearTimeout(mobileScrollIdleTimer);
+      pendingCtaSnap = false;
+      return startMobileSnap(true);
+    }
+    clearTimeout(mobileScrollIdleTimer);
+    if (pendingMobileSnap && !holding && !isReleased && !needsToExitSnapZone) startMobileSnap(false);
+  }
+
+  function onMobileScroll() {
+    const bottom = row.getBoundingClientRect().bottom;
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    const inSnapWindow = Math.abs(bottom - viewportHeight) <= SNAP_WINDOW;
+    if (isReleased || holding) { lastBottom = bottom; return; }
+    if (needsToExitSnapZone) {
+      if (!inSnapWindow) {
+        needsToExitSnapZone = false;
+        mobileHapticFired = false;
+      }
+      lastBottom = bottom;
+      return;
+    }
+    if (lastBottom !== null) {
+      const previous = lastBottom - viewportHeight;
+      const current = bottom - viewportHeight;
+      if (Math.abs(current) <= SNAP_WINDOW ||
+          (previous > SNAP_WINDOW && current <= SNAP_WINDOW) ||
+          (previous < -SNAP_WINDOW && current >= -SNAP_WINDOW)) pendingMobileSnap = true;
+    }
+    lastBottom = bottom;
+    if (pendingMobileSnap) {
+      clearTimeout(mobileScrollIdleTimer);
+      mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_IDLE_DELAY);
+    }
+  }
+
+  function releaseMobileHold() {
+    if (releaseTimer) clearTimeout(releaseTimer);
+    stopHold();
+    activateReleaseGuard();
+  }
+
+  function onMobileMapCtaClick(event) {
+    const link = event.target instanceof Element ? event.target.closest('.btn.pushpin[href="#map"]') : null;
+    if (!link || !isMobileSnapViewport()) return;
+    event.preventDefault();
+    if (window.location.hash !== link.hash) {
+      const oldURL = window.location.href;
+      window.history.pushState(window.history.state, '', link.hash);
+      window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: window.location.href }));
+    }
+    hasUserInteractionSinceSnap = event.isTrusted;
+    pendingCtaSnap = true;
+    clearTimeout(mobileScrollIdleTimer);
+    mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_IDLE_DELAY);
+  }
 
   // Funkcja aktywująca okres ochronny po zwolnieniu blokady
   function activateReleaseGuard() {
@@ -62,6 +178,23 @@
 
   // --- OBSŁUGA SCROLL (GŁÓWNA LOGIKA) ---
   function onScroll() {
+    if (isMobileSnapViewport()) {
+      if (mobileSnapActive) {
+        lastBottom = row.getBoundingClientRect().bottom;
+        clearTimeout(mobileScrollIdleTimer);
+        mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_IDLE_DELAY);
+        return;
+      }
+      if (pendingCtaSnap) {
+        lastBottom = row.getBoundingClientRect().bottom;
+        clearTimeout(mobileScrollIdleTimer);
+        mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_IDLE_DELAY);
+        return;
+      }
+      onMobileScroll();
+      return;
+    }
+
     const rect = row.getBoundingClientRect();
     const vh = window.innerHeight;
     const bottom = rect.bottom;
@@ -123,10 +256,50 @@
 
   // --- OBSŁUGA TOUCH (natychmiastowe zwolnienie na mobile) ---
   function onTouchStart(e) {
+    if (isMobileSnapViewport()) {
+      touchStartY = e.touches.length === 1 ? e.touches[0].clientY : null;
+      touchStartedOnMap = Boolean(e.target instanceof Element && e.target.closest('#map'));
+      if (touchStartedOnMap && pendingMobileSnap) {
+        pendingMobileSnap = false;
+        clearTimeout(mobileScrollIdleTimer);
+      }
+      if (touchStartedOnMap && pendingCtaSnap) {
+        pendingCtaSnap = false;
+        clearTimeout(mobileScrollIdleTimer);
+      }
+      if (touchStartY !== null && lastBottom === null) lastBottom = row.getBoundingClientRect().bottom;
+      if (touchStartY !== null && e.isTrusted) hasUserInteractionSinceSnap = true;
+      return;
+    }
     touchStartY = e.touches[0].clientY;
   }
 
   function onTouchMove(e) {
+    if (isMobileSnapViewport()) {
+      if (e.touches.length !== 1 || touchStartY === null) return;
+      const currentY = e.touches[0].clientY;
+      const deltaY = currentY - touchStartY;
+
+      if (mobileSnapActive) {
+        if (touchStartedOnMap || Math.abs(deltaY) >= MOBILE_BREAK_OFFSET) {
+          mobileSnapActive = false;
+          pendingMobileSnap = false;
+          clearTimeout(mobileScrollIdleTimer);
+          releaseMobileHold();
+          lastBottom = row.getBoundingClientRect().bottom;
+        }
+        return;
+      }
+
+      if (!holding || touchStartedOnMap) return;
+      if (Math.abs(deltaY) >= MOBILE_BREAK_OFFSET) {
+        releaseMobileHold();
+        return;
+      }
+      e.preventDefault();
+      return;
+    }
+
     if (!holding) return; 
     
     e.preventDefault();
@@ -151,6 +324,27 @@
   
   // --- OBSŁUGA WHEEL ---
   function onWheel(e) {
+    if (isMobileSnapViewport()) {
+      if (e.isTrusted) hasUserInteractionSinceSnap = true;
+      if (lastBottom === null) lastBottom = row.getBoundingClientRect().bottom;
+      if (mobileSnapActive) {
+        mobileSnapActive = false;
+        pendingMobileSnap = false;
+        clearTimeout(mobileScrollIdleTimer);
+        releaseMobileHold();
+        lastBottom = row.getBoundingClientRect().bottom;
+        return;
+      }
+      if (holding) {
+        if (Math.abs(e.deltaY) >= MOBILE_BREAK_OFFSET) {
+          releaseMobileHold();
+          return;
+        }
+        e.preventDefault();
+      }
+      return;
+    }
+
     if (isReleased || needsToExitSnapZone) return; // NIE ŁAP, jeśli trwa ochrona lub trwa cykl
 
     if (holding) {
@@ -166,6 +360,9 @@
   window.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('touchstart', onTouchStart, { passive: true });
   window.addEventListener('touchmove', onTouchMove, { passive: false });
+  window.addEventListener('touchend', () => { touchStartY = null; touchStartedOnMap = false; }, { passive: true });
+  window.addEventListener('touchcancel', () => { touchStartY = null; touchStartedOnMap = false; }, { passive: true });
+  document.addEventListener('click', onMobileMapCtaClick);
 
   console.log(
     `Snap-hold (Cykl Życia Blokady) aktywny. Wymagane pełne wyjście ze strefy (${SNAP_WINDOW}px) aby ponownie łapać.`
