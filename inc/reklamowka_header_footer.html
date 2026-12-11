@@ -8,11 +8,51 @@
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', () => {
-  const isDesktop = matchMedia('(min-width: 993px)').matches;
-  const ins = document.querySelector('.reklamowka_header_footer');
+(() => {
+  const script = document.currentScript;
+  const source = script ? script.closest('.iframe-hidden') : null;
 
-  ins.setAttribute('data-ad-slot', isDesktop ? '8597868913' : '8793509728');
-  (window.adsbygoogle = window.adsbygoogle || []).push({});
-});
+  document.addEventListener('DOMContentLoaded', () => {
+    const ins = source && source.querySelector('.reklamowka_header_footer');
+    if (!ins) return;
+
+    const mobile = window.matchMedia('(max-width: 600px)').matches;
+    const target = document.querySelector('[data-wsmap-map-ad-target]');
+    let mobilePlacement = false;
+
+    if (mobile && target && !document.body.classList.contains('static')) {
+      const shell = ins.closest('.ad-container');
+      if (shell) {
+        target.appendChild(shell);
+        source.remove();
+        target.classList.add('is-active');
+        mobilePlacement = true;
+      }
+    }
+
+    const isDesktop = window.matchMedia('(min-width: 993px)').matches;
+    ins.setAttribute('data-ad-slot', isDesktop ? '8597868913' : '8793509728');
+    ins.setAttribute('data-ad-format', mobilePlacement ? 'horizontal' : 'auto');
+
+    if (ins.dataset.wsmapAdInitialized || ins.getBoundingClientRect().width <= 0) return;
+    ins.dataset.wsmapAdInitialized = 'true';
+    (window.adsbygoogle = window.adsbygoogle || []).push({});
+
+    if (target && target.classList.contains('is-active')) {
+      const map = document.getElementById('map');
+      const updateAnchorOffset = () => {
+        if (!map || !target.isConnected) return;
+        const adTop = target.getBoundingClientRect().top;
+        const mapTop = map.getBoundingClientRect().top;
+        map.style.scrollMarginTop = Math.max(0, Math.ceil(mapTop - adTop)) + 'px';
+      };
+
+      requestAnimationFrame(updateAnchorOffset);
+      if ('ResizeObserver' in window) {
+        new ResizeObserver(updateAnchorOffset).observe(target);
+      }
+      window.addEventListener('resize', updateAnchorOffset, { passive: true });
+    }
+  }, { once: true });
+})();
 </script>

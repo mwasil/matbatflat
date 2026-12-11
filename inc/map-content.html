@@ -88,6 +88,9 @@
                     <div class="col s12 m12 l9 resizable-column right-column">
                             <section>
                             <h2 class="wsmpap-header grey-text">{$page.title} <span>(interaktywna mapa online)</span></h2>
+                            {if: !$wsStaticPhysicalMap}
+                            <div class="wsmap-map-mobile-ad-target" data-wsmap-map-ad-target aria-hidden="true"></div>
+                            {/if}
                             <div id="map"  class="scrollspy google-anno-skip" {if: $wsPhysicalMap3D}data-physical-map="{?= wsPhysicalMapPage($page['slug'])['key'] ?}"{/if}>
                                 {if: !$wsStaticPhysicalMap}
                                 <picture id="static-map-container" >
