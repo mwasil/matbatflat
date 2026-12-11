@@ -12,14 +12,6 @@
   const RELEASE_GUARD_TIME = 1500; // ms - Czas "ochrony" po zwolnieniu, aby zapobiec ponownemu natychmiastowemu snapowi.
   // ---------------------------------
 
-  function getMobileMapAdFlowHeight() {
-    const target = row.querySelector('[data-wsmap-map-ad-target].is-active');
-    if (!target || window.getComputedStyle(target).display === 'none') return 0;
-    const rect = target.getBoundingClientRect();
-    const styles = window.getComputedStyle(target);
-    return rect.height + (parseFloat(styles.marginTop) || 0) + (parseFloat(styles.marginBottom) || 0);
-  }
-  
   let holding = false;
   let isReleased = false; 
   let needsToExitSnapZone = false; // NOWOŚĆ: Blokuje łapanie, dopóki nie wyjedziemy poza SNAP_WINDOW
@@ -72,9 +64,7 @@
   function onScroll() {
     const rect = row.getBoundingClientRect();
     const vh = window.innerHeight;
-    // The mobile slot is moved into the map column; exclude its height from
-    // the existing row snap boundary so the snap distance stays unchanged.
-    const bottom = rect.bottom - getMobileMapAdFlowHeight();
+    const bottom = rect.bottom;
     const diffNow = bottom - vh;
     const inSnapWindow = Math.abs(diffNow) <= SNAP_WINDOW;
 

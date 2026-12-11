@@ -89,6 +89,25 @@
                             <section>
                             <h2 class="wsmpap-header grey-text">{$page.title} <span>(interaktywna mapa online)</span></h2>
                             {if: !$wsStaticPhysicalMap}
+                            <style>
+                                .wsmap-map-mobile-ad-target {
+                                    --wsmap-map-ad-target-ready: 1;
+                                    display: none;
+                                }
+                                .wsmap-map-mobile-ad-target.is-active {
+                                    display: flow-root;
+                                    box-sizing: border-box;
+                                    width: 100%;
+                                    max-width: 320px;
+                                    min-height: 50px;
+                                    margin: 12px auto 24px;
+                                }
+                                .wsmap-map-mobile-ad-target.is-unfilled {
+                                    display: none !important;
+                                    min-height: 0;
+                                    margin: 0;
+                                }
+                            </style>
                             <div class="wsmap-map-mobile-ad-target" data-wsmap-map-ad-target aria-hidden="true"></div>
                             {/if}
                             <div id="map"  class="scrollspy google-anno-skip" {if: $wsPhysicalMap3D}data-physical-map="{?= wsPhysicalMapPage($page['slug'])['key'] ?}"{/if}>

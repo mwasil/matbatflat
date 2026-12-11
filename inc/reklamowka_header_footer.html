@@ -14,39 +14,68 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const ins = source && source.querySelector('.reklamowka_header_footer');
-    if (!ins) return;
+    if (!ins || ins.dataset.wsmapAdInitialized) return;
 
     const mobile = window.matchMedia('(max-width: 600px)').matches;
     const target = document.querySelector('[data-wsmap-map-ad-target]');
+    const map = document.getElementById('map');
+    const shell = ins.closest('.ad-container');
     let mobilePlacement = false;
 
-    if (mobile && target && !document.body.classList.contains('static')) {
-      const shell = ins.closest('.ad-container');
-      if (shell) {
+    if (mobile && target && map && shell && !document.body.classList.contains('static')) {
+      target.classList.add('is-active');
+      const cssReady = getComputedStyle(target).getPropertyValue('--wsmap-map-ad-target-ready').trim() === '1';
+      if (cssReady && target.clientWidth >= 320) {
         target.appendChild(shell);
         source.remove();
-        target.classList.add('is-active');
+        target.removeAttribute('aria-hidden');
         mobilePlacement = true;
+      } else {
+        target.classList.remove('is-active');
       }
     }
 
     const isDesktop = window.matchMedia('(min-width: 993px)').matches;
     ins.setAttribute('data-ad-slot', isDesktop ? '8597868913' : '8793509728');
-    ins.setAttribute('data-ad-format', mobilePlacement ? 'horizontal' : 'auto');
+    if (mobilePlacement) {
+      ins.removeAttribute('data-ad-format');
+      ins.removeAttribute('data-full-width-responsive');
+      ins.style.width = '320px';
+      ins.style.height = '50px';
+    }
 
-    if (ins.dataset.wsmapAdInitialized || ins.getBoundingClientRect().width <= 0) return;
+    if (ins.getBoundingClientRect().width <= 0) return;
     ins.dataset.wsmapAdInitialized = 'true';
+
+    const updateAnchorOffset = () => {
+      if (!map || !target || !target.classList.contains('is-active') || !target.isConnected) return;
+      const adFlowOffset = target.classList.contains('is-unfilled')
+        ? 0
+        : map.getBoundingClientRect().top - target.getBoundingClientRect().top;
+      const stickyNav = document.querySelector('.navbar-fixed nav');
+      const stickyNavBottom = stickyNav && getComputedStyle(stickyNav).position === 'fixed'
+        ? Math.max(0, stickyNav.getBoundingClientRect().bottom)
+        : 0;
+      map.style.scrollMarginTop = Math.max(0, Math.ceil(stickyNavBottom + adFlowOffset)) + 'px';
+    };
+
+    if (mobilePlacement) {
+      const collapseUnfilledSlot = () => {
+        if (ins.getAttribute('data-ad-status') !== 'unfilled') return;
+        target.classList.add('is-unfilled');
+        target.setAttribute('aria-hidden', 'true');
+        map.style.scrollMarginTop = '0px';
+        requestAnimationFrame(updateAnchorOffset);
+      };
+      const statusObserver = new MutationObserver(collapseUnfilledSlot);
+      statusObserver.observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] });
+      target._wsmapAdStatusObserver = statusObserver;
+      collapseUnfilledSlot();
+    }
+
     (window.adsbygoogle = window.adsbygoogle || []).push({});
 
     if (target && target.classList.contains('is-active')) {
-      const map = document.getElementById('map');
-      const updateAnchorOffset = () => {
-        if (!map || !target.isConnected) return;
-        const adTop = target.getBoundingClientRect().top;
-        const mapTop = map.getBoundingClientRect().top;
-        map.style.scrollMarginTop = Math.max(0, Math.ceil(mapTop - adTop)) + 'px';
-      };
-
       requestAnimationFrame(updateAnchorOffset);
       if ('ResizeObserver' in window) {
         new ResizeObserver(updateAnchorOffset).observe(target);
