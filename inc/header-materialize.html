@@ -657,6 +657,13 @@
       }
     }
 
+    /* Reserve the complete desktop ad region before the responsive slot is initialized. */
+    @media only screen and (min-width:993px) {
+      .wsmap-map-ad-container {
+        min-height: 342px;
+      }
+    }
+
     @media only screen and (min-width:992px) {
       html {
         font-size: 14.5px
