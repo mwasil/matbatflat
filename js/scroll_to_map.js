@@ -30,6 +30,7 @@
   let pendingMobileSnap = false;
   let pendingCtaSnap = false;
   let ctaScrolledToAd = false;
+  let adRemovalAlignmentTimer = null;
   let mobileSnapActive = false;
   let mobileScrollIdleTimer = null;
   let mobileScrollRevision = 0;
@@ -210,6 +211,50 @@
     clearTimeout(mobileScrollIdleTimer);
     mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_IDLE_DELAY);
   }
+
+  // An ad can disappear while the CTA's smooth scroll is still in flight.
+  function cancelAdRemovalAlignment() {
+    clearTimeout(adRemovalAlignmentTimer);
+    adRemovalAlignmentTimer = null;
+  }
+  ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(function (type) {
+    window.addEventListener(type, function (event) {
+      if (event.isTrusted) {
+        const adRemovalInProgress = adRemovalAlignmentTimer !== null;
+        cancelAdRemovalAlignment();
+        if (adRemovalInProgress) {
+          mobileSnapActive = false;
+          pendingMobileSnap = false;
+          clearTimeout(mobileScrollIdleTimer);
+          needsToExitSnapZone = true;
+          window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+          lastBottom = getSnapBottom();
+        }
+        if (type === 'pointerdown') ctaScrolledToAd = false;
+      }
+    }, { passive: true });
+  });
+  window.addEventListener('wsmap:mobile-ad-removed', function () {
+    if (!ctaScrolledToAd || !isMobileSnapViewport()) return;
+    ctaScrolledToAd = false;
+    cancelAdRemovalAlignment();
+    clearTimeout(mobileScrollIdleTimer);
+    hasUserInteractionSinceSnap = false;
+    window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+    startMobileSnap(true);
+    adRemovalAlignmentTimer = setTimeout(function () {
+      adRemovalAlignmentTimer = null;
+      if (!isMobileSnapViewport() || hasUserInteractionSinceSnap) return;
+      const target = getSnapTargetY();
+      if (Math.abs(window.scrollY - target) <= 1) return;
+      mobileSnapActive = false;
+      holding = false;
+      clearTimeout(mobileScrollIdleTimer);
+      clearTimeout(releaseTimer);
+      window.scrollTo({ top: target, behavior: 'instant' });
+      lastBottom = getSnapBottom();
+    }, 1100);
+  });
 
   // Funkcja aktywująca okres ochronny po zwolnieniu blokady
   function activateReleaseGuard() {
