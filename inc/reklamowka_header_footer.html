@@ -1,6 +1,6 @@
 <div class="ad-container wsmap-map-ad-container">
   <template class="wsmap-mobile-ad-template">
-    <div class="reklamowka_header_footer wsmap-mobile-ad-placement wsmap-gam-mobile-ad-placement">
+    <div class="reklamowka_header_footer wsmap-mobile-ad-placement wsmap-gam-mobile-ad-placement" hidden>
       <div class="wsmap-gam-mobile-ad-slot"></div>
     </div>
   </template>
@@ -42,42 +42,86 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const slotId = 'wsmap-gam-mobile-map-banner-320x50';
     gamSlotElement.id = slotId;
+    const parent = placement.parentElement;
     let queued = false;
-    function startGamWhenVisible() {
-      if (queued || window.__wsmapGamMobileBannerInitialized ||
-          window.matchMedia('(min-width: 993px)').matches ||
-          gamSlotElement.getBoundingClientRect().width < 320) return;
+    let finished = false;
+    let gamSlot = null;
+    let observer = null;
+    function fits() {
+      const style = window.getComputedStyle(parent);
+      const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const width = Math.min(parent.clientWidth - padding, parent.getBoundingClientRect().width - padding -
+        (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0));
+      return parent.getClientRects().length > 0 && style.visibility !== 'hidden' && width >= 320;
+    }
+    function finish(destroy) {
+      if (finished) return;
+      finished = true;
+      if (destroy && gamSlot && typeof window.googletag.destroySlots === 'function') {
+        try { window.googletag.destroySlots([gamSlot]); } catch (error) { /* Stop without retrying. */ }
+      }
+      gamSlot = null;
+      placement.hidden = true;
+      window.dispatchEvent(new CustomEvent('wsmap:mobile-ad-removed'));
+      window.removeEventListener('resize', updateGamPlacement);
+      if (observer) observer.disconnect();
+    }
+    function updateGamPlacement() {
+      if (finished) return;
+      if (!fits()) {
+        if (gamSlot) finish(true);
+        else placement.hidden = true;
+        return;
+      }
+      if (gamSlot || window.__wsmapGamMobileBannerInitialized) return;
+      if (window.matchMedia('(min-width: 993px)').matches) { placement.hidden = true; return; }
+      placement.hidden = false;
+      if (queued) return;
       queued = true;
-      window.googletag = window.googletag || { cmd: [] };
-      if (!document.querySelector('script[src*="securepubads.g.doubleclick.net/tag/js/gpt.js"]')) {
-        const gptScript = document.createElement('script');
+      window.googletag = window.googletag || {};
+      window.googletag.cmd = window.googletag.cmd || [];
+      if (typeof window.googletag.cmd.push !== 'function') { finish(false); return; }
+      let gptScript = document.querySelector('script[src*="securepubads.g.doubleclick.net/tag/js/gpt.js"]');
+      if (!gptScript) {
+        gptScript = document.createElement('script');
         gptScript.async = true;
+        gptScript.crossOrigin = 'anonymous';
         gptScript.src = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
+        gptScript.addEventListener('error', () => finish(false), { once: true });
         document.head.appendChild(gptScript);
+      } else {
+        gptScript.addEventListener('error', () => finish(false), { once: true });
       }
       window.googletag.cmd.push(() => {
         queued = false;
-        if (window.__wsmapGamMobileBannerInitialized ||
-            window.matchMedia('(min-width: 993px)').matches ||
-            gamSlotElement.getBoundingClientRect().width < 320) return;
-        window.__wsmapGamMobileBannerInitialized = true;
-        window.removeEventListener('resize', startGamWhenVisible);
-        const gamSlot = window.googletag.defineSlot(
-          '/23338591918/Mapa_Boczny_Panel/Mapa_Mobile_Banner_320x50', [320, 50], slotId
-        );
-        if (!gamSlot) return;
-        gamSlot.setConfig({ adExpansion: { enabled: false } });
-        const pubads = window.googletag.pubads();
-        pubads.addEventListener('slotRenderEnded', (event) => {
-          if (event.slot === gamSlot && event.isEmpty) placement.hidden = true;
-        });
-        gamSlot.addService(pubads);
-        window.googletag.enableServices();
-        window.googletag.display(slotId);
+        if (finished) return;
+        if (!fits() || window.matchMedia('(min-width: 993px)').matches) {
+          placement.hidden = true;
+          return;
+        }
+        try {
+          gamSlot = window.googletag.defineSlot(
+            '/23338591918/Mapa_Boczny_Panel/Mapa_Mobile_Banner_320x50', [320, 50], slotId
+          );
+          if (!gamSlot) { finish(false); return; }
+          gamSlot.setConfig({ adExpansion: { enabled: false } });
+          const pubads = window.googletag.pubads();
+          pubads.addEventListener('slotRenderEnded', (event) => {
+            if (event.slot === gamSlot && event.isEmpty) finish(false);
+          });
+          gamSlot.addService(pubads);
+          window.googletag.enableServices();
+          window.__wsmapGamMobileBannerInitialized = true;
+          window.googletag.display(slotId);
+        } catch (error) { finish(true); }
       });
     }
-    window.addEventListener('resize', startGamWhenVisible);
-    startGamWhenVisible();
+    window.addEventListener('resize', updateGamPlacement);
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(updateGamPlacement);
+      observer.observe(parent);
+    }
+    updateGamPlacement();
     return;
   }
 
