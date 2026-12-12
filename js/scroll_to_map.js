@@ -220,7 +220,16 @@
   ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(function (type) {
     window.addEventListener(type, function (event) {
       if (event.isTrusted) {
+        const adRemovalInProgress = adRemovalAlignmentTimer !== null;
         cancelAdRemovalAlignment();
+        if (adRemovalInProgress) {
+          mobileSnapActive = false;
+          pendingMobileSnap = false;
+          clearTimeout(mobileScrollIdleTimer);
+          needsToExitSnapZone = true;
+          window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+          lastBottom = getSnapBottom();
+        }
         if (type === 'pointerdown') ctaScrolledToAd = false;
       }
     }, { passive: true });

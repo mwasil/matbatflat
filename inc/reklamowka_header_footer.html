@@ -104,6 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
             '/23338591918/Mapa_Boczny_Panel/Mapa_Mobile_Banner_320x50', [320, 50], slotId
           );
           if (!gamSlot) { finish(false); return; }
+          window.googletag.setConfig({ autoRefresh: { backForwardCache: false, heavyAds: false } });
           gamSlot.setConfig({ adExpansion: { enabled: false } });
           const pubads = window.googletag.pubads();
           pubads.addEventListener('slotRenderEnded', (event) => {
