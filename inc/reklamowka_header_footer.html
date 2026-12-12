@@ -1,106 +1,47 @@
-<div class="ad-container">
-  <ins class="adsbygoogle reklamowka_header_footer"
-       style="display:block;"
-       data-ad-client="ca-pub-6601178235337602"
-       data-ad-slot="8597868913"
-       data-ad-format="auto"
-       data-full-width-responsive="true"></ins>
+<div class="ad-container wsmap-map-ad-container">
+  <template class="wsmap-mobile-ad-template">
+    <div class="reklamowka_header_footer wsmap-mobile-ad-placement" style="display:block;width:100%;max-width:100%;min-height:50px;margin:0 auto;padding:0">
+      <ins class="adsbygoogle wsmap-mobile-ad-unit"
+           style="display:block" data-ad-format="auto" data-full-width-responsive="true"
+           data-ad-client="ca-pub-6601178235337602"
+           data-ad-slot="9843876903"></ins>
+    </div>
+  </template>
+  <template class="wsmap-desktop-ad-template">
+    <div class="reklamowka_header_footer">
+      <ins class="adsbygoogle wsmap-manual-ad"
+           style="display:block"
+           data-ad-client="ca-pub-6601178235337602"
+           data-ad-slot="8597868913"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+    </div>
+  </template>
 </div>
 
 <script>
-(() => {
-  const script = document.currentScript;
-  const source = script ? script.closest('.iframe-hidden') : null;
+document.addEventListener('DOMContentLoaded', () => {
+  const container = document.querySelector('.wsmap-map-ad-container');
+  if (!container || document.body.classList.contains('static')) return;
 
-  document.addEventListener('DOMContentLoaded', () => {
-    const ins = source && source.querySelector('.reklamowka_header_footer');
-    if (!ins || ins.dataset.wsmapAdInitialized) return;
+  const isDesktop = matchMedia('(min-width: 993px)').matches;
+  const template = container.querySelector(isDesktop ? '.wsmap-desktop-ad-template' : '.wsmap-mobile-ad-template');
+  if (!template) return;
 
-    const mobile = window.matchMedia('(max-width: 600px)').matches;
-    const target = document.querySelector('[data-wsmap-map-ad-target]');
-    const map = document.getElementById('map');
-    const shell = ins.closest('.ad-container');
-    let mobilePlacement = false;
+  const map = document.querySelector('#map-3d, #map');
+  const placement = template.content.firstElementChild.cloneNode(true);
+  if (!isDesktop && map) {
+    map.parentNode.insertBefore(placement, map);
+    container.hidden = true;
+  } else {
+    container.appendChild(placement);
+  }
+  const ad = placement.querySelector('ins.adsbygoogle');
+  if (!ad || ad.getBoundingClientRect().width <= 0) return;
 
-    if (mobile && target && map && shell && !document.body.classList.contains('static')) {
-      target.classList.add('is-active');
-      const cssReady = getComputedStyle(target).getPropertyValue('--wsmap-map-ad-target-ready').trim() === '1';
-      if (cssReady && target.clientWidth >= 320) {
-        target.appendChild(shell);
-        source.remove();
-        target.removeAttribute('aria-hidden');
-        mobilePlacement = true;
-      } else {
-        target.classList.remove('is-active');
-      }
-    }
+  const adRegion = container.closest('.iframe-hidden[aria-hidden="true"]');
+  if (adRegion) adRegion.removeAttribute('aria-hidden');
 
-    const isDesktop = window.matchMedia('(min-width: 993px)').matches;
-    ins.setAttribute('data-ad-slot', isDesktop ? '8597868913' : '8793509728');
-    if (mobilePlacement) {
-      ins.removeAttribute('data-ad-format');
-      ins.removeAttribute('data-full-width-responsive');
-      ins.style.width = '320px';
-      ins.style.height = '50px';
-    }
-
-    if (ins.getBoundingClientRect().width <= 0) return;
-    ins.dataset.wsmapAdInitialized = 'true';
-
-    const updateMapLayoutGeometry = () => {
-      if (!map || !target || !target.classList.contains('is-active') || !target.isConnected) return;
-      const headerBottom = window.wsMapGetVisibleHeaderBottom();
-      const adFlowOffset = target.classList.contains('is-unfilled')
-        ? 0
-        : Math.max(0, map.getBoundingClientRect().top - target.getBoundingClientRect().top);
-      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-      const snapRow = map.closest('.resizable-columns-row');
-      const wasSnapAligned = snapRow && Math.abs(snapRow.getBoundingClientRect().bottom - viewportHeight) <= 2;
-      const mapHeight = Math.max(160, Math.floor(viewportHeight - headerBottom - adFlowOffset - 1));
-      const heightChanged = Math.abs(map.getBoundingClientRect().height - mapHeight) > 0.5;
-
-      if (heightChanged) map.style.height = mapHeight + 'px';
-      map.style.scrollMarginTop = Math.ceil(headerBottom + adFlowOffset) + 'px';
-      if (heightChanged && wasSnapAligned) {
-        window.scrollBy(0, snapRow.getBoundingClientRect().bottom - viewportHeight);
-      }
-      if (heightChanged) window.dispatchEvent(new Event('resize'));
-    };
-
-    let geometryUpdatePending = false;
-    const scheduleMapLayoutGeometry = () => {
-      if (geometryUpdatePending) return;
-      geometryUpdatePending = true;
-      requestAnimationFrame(() => {
-        geometryUpdatePending = false;
-        updateMapLayoutGeometry();
-      });
-    };
-
-    if (mobilePlacement) {
-      const collapseUnfilledSlot = () => {
-        if (ins.getAttribute('data-ad-status') !== 'unfilled') return;
-        target.classList.add('is-unfilled');
-        target.setAttribute('aria-hidden', 'true');
-        requestAnimationFrame(scheduleMapLayoutGeometry);
-      };
-      const statusObserver = new MutationObserver(collapseUnfilledSlot);
-      statusObserver.observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] });
-      target._wsmapAdStatusObserver = statusObserver;
-      collapseUnfilledSlot();
-    }
-
-    (window.adsbygoogle = window.adsbygoogle || []).push({});
-
-    if (target && target.classList.contains('is-active')) {
-      requestAnimationFrame(scheduleMapLayoutGeometry);
-      if ('ResizeObserver' in window) {
-        new ResizeObserver(scheduleMapLayoutGeometry).observe(target);
-      }
-      window.addEventListener('resize', scheduleMapLayoutGeometry, { passive: true });
-      window.addEventListener('orientationchange', scheduleMapLayoutGeometry, { passive: true });
-      window.addEventListener('wsmap:header-geometry-change', scheduleMapLayoutGeometry);
-    }
-  }, { once: true });
-})();
+  (window.adsbygoogle = window.adsbygoogle || []).push({});
+});
 </script>

@@ -78,7 +78,7 @@ nav .brand-logo {
 
 #map {
   width: 100%;
-  height: calc(100vh - 90px);
+  height: calc(100vh - var(--wsmap-map-ui-height, 90px));
   max-height: 1100px;
   position: relative;
   outline: none;
@@ -448,6 +448,13 @@ h4 {
 
 .reklamowka_header_footer {
   margin: auto;
+}
+
+.reklamowka_header_footer.wsmap-mobile-ad-placement {
+  height: auto !important;
+  min-height: 50px !important;
+  padding: 0 !important;
+  margin: 0 auto;
 }
 
 /* Stylizacja listy rozwijanej */
@@ -846,6 +853,13 @@ announcement-content a:hover {
 }
 
 
+/* Reserve the desktop ad's full rendered region before its template initializes. */
+@media only screen and (min-width: 993px) {
+  .wsmap-map-ad-container {
+    min-height: 342px;
+  }
+}
+
 @media only screen and (min-width: 992px) {
   .modal-conten {
     font-size: 1.3rem;
@@ -989,5 +1003,12 @@ announcement-content a:hover {
   body.hide-logo-show-coffee #header-focffee-button {
     display: inline-block !important;
     padding-left: 60px;
+  }
+}
+
+@media (max-width: 992px) {
+  #map, #map-3d.ws3d-shell {
+    height: calc(100dvh - var(--wsmap-map-ui-height, 90px));
+    min-height: 0;
   }
 }
