@@ -457,6 +457,27 @@ h4 {
   margin: 0 auto;
 }
 
+.reklamowka_header_footer.wsmap-mobile-ad-placement.wsmap-gam-mobile-ad-placement {
+  box-sizing: border-box;
+  width: 320px;
+  max-width: 100%;
+  height: auto !important;
+  min-height: 50px !important;
+  padding: 0 !important;
+  margin: 0 auto;
+}
+
+.wsmap-gam-mobile-ad-slot {
+  box-sizing: border-box;
+  width: 100%;
+  height: 50px;
+  margin: 0 auto;
+}
+
+.reklamowka_header_footer.wsmap-mobile-ad-placement.wsmap-gam-mobile-ad-placement[hidden] {
+  display: none !important;
+}
+
 /* Stylizacja listy rozwijanej */
 #mapSearchList {
   border: 1px solid #ccc;
