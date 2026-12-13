@@ -48,16 +48,25 @@
                                         if (!template || document.body.classList.contains('static')) return;
 
                                         var resizeObserver = null;
+                                        var initializeFrame = null;
+
+                                        function scheduleTryInitialize() {
+                                            if (initializeFrame !== null) return;
+                                            initializeFrame = window.requestAnimationFrame(function () {
+                                                initializeFrame = null;
+                                                tryInitialize();
+                                            });
+                                        }
 
                                         function tryInitialize() {
                                             if (sidebarContainer.dataset.wsmapAdInitialized === 'true') return true;
                                             if (sidebarContainer.getBoundingClientRect().width <= 0 ||
                                                 getComputedStyle(sidebarContainer).visibility === 'hidden') return false;
 
+                                            if (resizeObserver) resizeObserver.disconnect();
+                                            window.removeEventListener('resize', scheduleTryInitialize);
                                             sidebarContainer.appendChild(template.content.cloneNode(true));
                                             sidebarContainer.dataset.wsmapAdInitialized = 'true';
-                                            if (resizeObserver) resizeObserver.disconnect();
-                                            window.removeEventListener('resize', tryInitialize);
                                             (window.adsbygoogle = window.adsbygoogle || []).push({});
                                             return true;
                                         }
@@ -65,10 +74,10 @@
                                         if (tryInitialize()) return;
 
                                         if (typeof ResizeObserver === 'function') {
-                                            resizeObserver = new ResizeObserver(tryInitialize);
+                                            resizeObserver = new ResizeObserver(scheduleTryInitialize);
                                             resizeObserver.observe(sidebarContainer);
                                         } else {
-                                            window.addEventListener('resize', tryInitialize);
+                                            window.addEventListener('resize', scheduleTryInitialize);
                                         }
                                     }
 
