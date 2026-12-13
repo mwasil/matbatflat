@@ -464,7 +464,7 @@ h4 {
   height: auto !important;
   min-height: 50px !important;
   padding: 0 !important;
-  margin: 0 auto;
+  margin: 0 auto 8px;
 }
 
 .wsmap-gam-mobile-ad-slot {
@@ -1029,7 +1029,7 @@ announcement-content a:hover {
 
 @media (max-width: 992px) {
   #map, #map-3d.ws3d-shell {
-    height: calc(100dvh - var(--wsmap-map-ui-height, 90px));
+    height: calc(100dvh - var(--wsmap-map-ui-height, 90px) - var(--wsmap-mobile-map-ad-inset, 0px));
     min-height: 0;
   }
 }
