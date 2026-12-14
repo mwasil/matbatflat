@@ -451,10 +451,37 @@ h4 {
 }
 
 .reklamowka_header_footer.wsmap-mobile-ad-placement {
-  height: auto !important;
-  min-height: 50px !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 320px;
+  height: 62px !important;
+  min-height: 62px !important;
+  max-height: 62px !important;
   padding: 0 !important;
   margin: 0 auto;
+}
+
+.wsmap-mobile-gpt-slot {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100% !important;
+  height: 62px !important;
+  max-height: 62px !important;
+  margin: 0 auto;
+}
+
+.reklamowka_header_footer.wsmap-mobile-ad-placement.is-unfilled {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  margin: 0 !important;
 }
 
 /* Stylizacja listy rozwijanej */

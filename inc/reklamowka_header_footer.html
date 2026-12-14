@@ -1,10 +1,9 @@
 <div class="ad-container wsmap-map-ad-container">
   <template class="wsmap-mobile-ad-template">
-    <div class="reklamowka_header_footer wsmap-mobile-ad-placement" style="display:block;width:100%;max-width:100%;min-height:50px;margin:0 auto;padding:0">
-      <ins class="adsbygoogle wsmap-mobile-ad-unit"
-           style="display:block" data-ad-format="auto" data-full-width-responsive="true"
-           data-ad-client="ca-pub-6601178235337602"
-           data-ad-slot="9843876903"></ins>
+    <div class="reklamowka_header_footer wsmap-mobile-ad-placement">
+      <div id="wsmap-mobile-gpt-slot" class="wsmap-mobile-gpt-slot wsmap-mobile-ad-unit"
+           data-ad-unit-path="/23338591918/Mapa_Boczny_Panel/Mapa_Mobile_Banner_320x50"
+           aria-label="Reklama mobilna"></div>
     </div>
   </template>
   <template class="wsmap-desktop-ad-template">
@@ -19,6 +18,7 @@
   </template>
 </div>
 
+<script src="/app/js/map-mobile-gpt-ad.js?v=20261214-gpt-multisize1" defer></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const container = document.querySelector('.wsmap-map-ad-container');
@@ -36,12 +36,18 @@ document.addEventListener('DOMContentLoaded', () => {
   } else {
     container.appendChild(placement);
   }
-  const ad = placement.querySelector('ins.adsbygoogle');
-  if (!ad || ad.getBoundingClientRect().width <= 0) return;
+  const ad = isDesktop ? placement.querySelector('ins.adsbygoogle') : null;
+  if (isDesktop && (!ad || ad.getBoundingClientRect().width <= 0)) return;
 
   const adRegion = container.closest('.iframe-hidden[aria-hidden="true"]');
   if (adRegion) adRegion.removeAttribute('aria-hidden');
 
-  (window.adsbygoogle = window.adsbygoogle || []).push({});
+  if (isDesktop) {
+    (window.adsbygoogle = window.adsbygoogle || []).push({});
+  } else if (window.WSMapMobileGptAd) {
+    window.WSMapMobileGptAd.request(placement);
+  } else {
+    placement.classList.add('is-unfilled');
+  }
 });
 </script>
