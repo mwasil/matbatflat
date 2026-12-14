@@ -29,8 +29,9 @@
   const supportsNativeScrollEnd = ('onscrollend' in window) || ('onscrollend' in document);
   let pendingMobileSnap = false;
   let pendingCtaSnap = false;
-  let ctaScrolledToAd = false;
   let mobileSnapActive = false;
+  let mobileSnapViewActive = false;
+  let hasUserInteractedAfterSnap = false;
   let mobileScrollIdleTimer = null;
   let mobileScrollRevision = 0;
   let mobileSnapTargetY = 0;
@@ -38,6 +39,94 @@
   let hasUserInteractionSinceSnap = false;
   let mobileSnapDidMove = false;
   let mobileHapticFired = false;
+  let mobileAdInsetObserver = null;
+  let mapLayoutResizeFrame = null;
+  let mobileSnapRelayoutTimer = null;
+  let mobileSnapRelayoutPending = false;
+  const MOBILE_AD_HEADER_GAP = 12;
+
+  function isMobileAdVisible(placement) {
+    if (!placement || placement.hidden || !isMobileSnapViewport() || document.body.classList.contains('static')) return false;
+    const style = window.getComputedStyle(placement);
+    const rect = placement.getBoundingClientRect();
+    return placement.getClientRects().length > 0 && style.display !== 'none' && style.visibility !== 'hidden' &&
+      rect.width > 0 && rect.height > 0;
+  }
+
+  function notifyMapLayoutChanged() {
+    if (mapLayoutResizeFrame !== null) cancelAnimationFrame(mapLayoutResizeFrame);
+    mapLayoutResizeFrame = requestAnimationFrame(function () {
+      mapLayoutResizeFrame = null;
+      if (window.map && typeof window.map.invalidateSize === 'function') {
+        window.map.invalidateSize({ pan: true, debounceMoveend: true });
+      }
+      window.dispatchEvent(new Event('wsmap:map-layout-change'));
+    });
+  }
+
+  function syncMobileAdMapHeight() {
+    if (!mapElement) return false;
+    const placement = document.querySelector('.wsmap-gam-mobile-ad-placement');
+    let nextInset = '';
+    if (isMobileAdVisible(placement)) {
+      const rect = placement.getBoundingClientRect();
+      const style = window.getComputedStyle(placement);
+      const flowHeight = rect.height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+      if (flowHeight > 0) nextInset = Math.ceil(flowHeight + MOBILE_AD_HEADER_GAP) + 'px';
+    }
+    const property = '--wsmap-mobile-map-ad-inset';
+    const currentInset = mapElement.style.getPropertyValue(property).trim();
+    if (currentInset === nextInset) return false;
+    if (nextInset) mapElement.style.setProperty(property, nextInset);
+    else mapElement.style.removeProperty(property);
+    notifyMapLayoutChanged();
+    return true;
+  }
+
+  function retargetMobileSnapAfterAdRemoval() {
+    if (!isMobileSnapViewport() || pendingCtaSnap || hasUserInteractedAfterSnap ||
+        (!mobileSnapActive && !mobileSnapViewActive)) return;
+    mobileSnapActive = false;
+    mobileSnapViewActive = false;
+    pendingMobileSnap = false;
+    holding = false;
+    isReleased = false;
+    needsToExitSnapZone = false;
+    clearTimeout(mobileScrollIdleTimer);
+    clearTimeout(releaseTimer);
+    clearTimeout(guardTimer);
+    window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+    requestAnimationFrame(function () {
+      if (isMobileSnapViewport() && !hasUserInteractedAfterSnap) startMobileSnap(true);
+    });
+  }
+
+  function observeMobileAdPlacement() {
+    if (typeof MutationObserver !== 'function' || !document.body) return;
+    const selector = '.wsmap-gam-mobile-ad-placement';
+    const containsPlacement = function (node) {
+      return node instanceof Element && (node.matches(selector) || Boolean(node.querySelector(selector)));
+    };
+    mobileAdInsetObserver = new MutationObserver(function (records) {
+      const relevant = records.some(function (record) {
+        return record.type === 'attributes'
+          ? record.target.matches(selector)
+          : Array.from(record.addedNodes).concat(Array.from(record.removedNodes)).some(containsPlacement);
+      });
+      if (relevant) syncMobileAdMapHeight();
+    });
+    mobileAdInsetObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['hidden']
+    });
+  }
+
+  syncMobileAdMapHeight();
+  observeMobileAdPlacement();
+  window.addEventListener('resize', syncMobileAdMapHeight, { passive: true });
+  window.addEventListener('orientationchange', syncMobileAdMapHeight, { passive: true });
 
   function getSnapBottom() {
     return isMobileSnapViewport() && mapElement
@@ -55,6 +144,8 @@
   function finishMobileSnap() {
     if (!mobileSnapActive) return;
     mobileSnapActive = false;
+    mobileSnapViewActive = true;
+    hasUserInteractedAfterSnap = false;
     pendingMobileSnap = false;
     clearTimeout(mobileScrollIdleTimer);
     holding = true;
@@ -77,6 +168,8 @@
     if (releaseTimer) clearTimeout(releaseTimer);
     if (guardTimer) clearTimeout(guardTimer);
     holding = false;
+    mobileSnapViewActive = false;
+    hasUserInteractedAfterSnap = false;
     isReleased = false;
     needsToExitSnapZone = false;
     pendingMobileSnap = false;
@@ -87,6 +180,29 @@
     if (!mobileSnapDidMove) return finishMobileSnap();
     window.scrollTo({ top: mobileSnapTargetY, behavior: 'smooth' });
     mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_END_FALLBACK_DELAY);
+  }
+
+  function cancelMobileSnapRelayout() {
+    clearTimeout(mobileSnapRelayoutTimer);
+    mobileSnapRelayoutTimer = null;
+    mobileSnapRelayoutPending = false;
+  }
+
+  function scheduleMobileSnapRelayout() {
+    mobileSnapRelayoutPending = true;
+    clearTimeout(mobileSnapRelayoutTimer);
+    mobileSnapRelayoutTimer = setTimeout(function () {
+      mobileSnapRelayoutTimer = null;
+      if (!mobileSnapRelayoutPending) return;
+      mobileSnapRelayoutPending = false;
+      if (!isMobileSnapViewport() || hasUserInteractedAfterSnap) return;
+      mobileSnapActive = false;
+      mobileSnapViewActive = false;
+      pendingMobileSnap = false;
+      pendingCtaSnap = false;
+      holding = false;
+      startMobileSnap(true);
+    }, 350);
   }
 
   function onMobileScrollEnd() {
@@ -118,7 +234,6 @@
   }
 
   function onNativeMobileScrollEnd() {
-    if (ctaScrolledToAd) return alignMobileAdCta();
     if (!isMobileSnapViewport() || pendingCtaSnap) return;
     const revisionAtEnd = mobileScrollRevision;
     requestAnimationFrame(() => {
@@ -138,7 +253,6 @@
 
   function onMobileScroll() {
     const bottom = getSnapBottom();
-    if (ctaScrolledToAd) { lastBottom = bottom; return; }
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
     const inSnapWindow = Math.abs(bottom - viewportHeight) <= SNAP_WINDOW;
     if (isReleased || holding) { lastBottom = bottom; return; }
@@ -169,47 +283,37 @@
     activateReleaseGuard();
   }
 
-  function alignMobileAdCta() {
-    if (!ctaScrolledToAd || !isMobileSnapViewport()) return;
-    const ad = document.querySelector('.wsmap-mobile-ad-placement');
-    if (!ad || !ad.getClientRects().length) return;
-    const headerBottom = window.wsMapGetVisibleHeaderBottom ? window.wsMapGetVisibleHeaderBottom() : 0;
-    const delta = ad.getBoundingClientRect().top - headerBottom - 12;
-    if (Math.abs(delta) > 1) window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: 'instant' });
-    lastBottom = getSnapBottom();
-  }
-
   function onMobileMapCtaClick(event) {
     const link = event.target instanceof Element ? event.target.closest('.btn.pushpin[data-map-target]') : null;
     if (!link || !isMobileSnapViewport()) return;
     event.preventDefault();
     const mobileAdPlacement = document.querySelector('.wsmap-mobile-ad-placement');
-    if (!document.body.classList.contains('static') && mobileAdPlacement && mobileAdPlacement.getClientRects().length) {
-      const adStyle = window.getComputedStyle(mobileAdPlacement);
-      const adRect = mobileAdPlacement.getBoundingClientRect();
-      if (adStyle.display !== 'none' && adStyle.visibility !== 'hidden' && adRect.width > 0 && adRect.height > 0) {
-        pendingMobileSnap = false;
-        pendingCtaSnap = false;
-        ctaScrolledToAd = true;
-        clearTimeout(mobileScrollIdleTimer);
-        lastBottom = getSnapBottom();
-        const adContainer = mobileAdPlacement;
-        const fixedHeader = document.querySelector('.navbar-fixed nav');
-        const headerBottom = typeof window.wsMapGetVisibleHeaderBottom === 'function'
-          ? window.wsMapGetVisibleHeaderBottom()
-          : (fixedHeader ? Math.max(0, Math.ceil(fixedHeader.getBoundingClientRect().bottom)) : 0);
-        const targetY = window.scrollY + adContainer.getBoundingClientRect().top - headerBottom - 12;
-        hasUserInteractionSinceSnap = false;
-        window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
-        mobileScrollIdleTimer = setTimeout(alignMobileAdCta, MOBILE_SCROLL_END_FALLBACK_DELAY);
-        return;
-      }
-    }
-    hasUserInteractionSinceSnap = event.isTrusted;
+    hasUserInteractionSinceSnap = !isMobileAdVisible(mobileAdPlacement) && event.isTrusted;
     pendingCtaSnap = true;
     clearTimeout(mobileScrollIdleTimer);
     mobileScrollIdleTimer = setTimeout(onMobileScrollEnd, MOBILE_SCROLL_IDLE_DELAY);
   }
+
+  ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(function (type) {
+    window.addEventListener(type, function (event) {
+      if (event.isTrusted) {
+        if (isMobileSnapViewport() && (mobileSnapActive || mobileSnapViewActive || mobileSnapRelayoutPending || pendingCtaSnap)) {
+          hasUserInteractedAfterSnap = true;
+          mobileSnapViewActive = false;
+          if (pendingCtaSnap) {
+            pendingCtaSnap = false;
+            pendingMobileSnap = false;
+            clearTimeout(mobileScrollIdleTimer);
+          }
+          cancelMobileSnapRelayout();
+        }
+      }
+    }, { passive: true });
+  });
+  window.addEventListener('wsmap:mobile-ad-removed', function () {
+    syncMobileAdMapHeight();
+    retargetMobileSnapAfterAdRemoval();
+  });
 
   // Funkcja aktywująca okres ochronny po zwolnieniu blokady
   function activateReleaseGuard() {
@@ -341,7 +445,7 @@
         clearTimeout(mobileScrollIdleTimer);
       }
       if (touchStartY !== null && lastBottom === null) lastBottom = getSnapBottom();
-      if (touchStartY !== null && e.isTrusted) { hasUserInteractionSinceSnap = true; ctaScrolledToAd = false; }
+      if (touchStartY !== null && e.isTrusted) hasUserInteractionSinceSnap = true;
       return;
     }
     touchStartY = e.touches[0].clientY;
@@ -398,7 +502,7 @@
   // --- OBSŁUGA WHEEL ---
   function onWheel(e) {
     if (isMobileSnapViewport()) {
-      if (e.isTrusted) { hasUserInteractionSinceSnap = true; ctaScrolledToAd = false; }
+      if (e.isTrusted) hasUserInteractionSinceSnap = true;
       if (lastBottom === null) lastBottom = getSnapBottom();
       if (mobileSnapActive) {
         mobileSnapActive = false;
@@ -433,12 +537,29 @@
     if (!isMobileSnapViewport() || !event.isTrusted ||
         !['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' '].includes(event.key) ||
         event.target.closest('input, textarea, select, [contenteditable=true], #map, #map-3d')) return;
-    ctaScrolledToAd = false;
     hasUserInteractionSinceSnap = true;
     if (holding) releaseMobileHold();
   });
   window.addEventListener('resize', function () {
+    const shouldRetarget = isMobileSnapViewport() && !hasUserInteractedAfterSnap &&
+      (mobileSnapRelayoutPending || mobileSnapActive || mobileSnapViewActive || pendingMobileSnap || pendingCtaSnap);
+    syncMobileAdMapHeight();
+    if (shouldRetarget) {
+      mobileSnapActive = false;
+      mobileSnapViewActive = false;
+      pendingMobileSnap = false;
+      pendingCtaSnap = false;
+      holding = false;
+      clearTimeout(mobileScrollIdleTimer);
+      clearTimeout(releaseTimer);
+      lastBottom = getSnapBottom();
+      scheduleMobileSnapRelayout();
+      return;
+    }
+    cancelMobileSnapRelayout();
     mobileSnapActive = false;
+    mobileSnapViewActive = false;
+    hasUserInteractedAfterSnap = false;
     pendingMobileSnap = false;
     pendingCtaSnap = false;
     holding = false;
