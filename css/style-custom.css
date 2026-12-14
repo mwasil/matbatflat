@@ -451,9 +451,7 @@ h4 {
 }
 
 .reklamowka_header_footer.wsmap-mobile-ad-placement {
-  display: flex !important;
-  align-items: center;
-  justify-content: center;
+  display: block !important;
   box-sizing: border-box;
   width: 100%;
   max-width: 320px;
@@ -470,8 +468,8 @@ h4 {
   justify-content: center;
   box-sizing: border-box;
   width: 100% !important;
-  height: 62px !important;
-  max-height: 62px !important;
+  height: 50px !important;
+  max-height: 50px !important;
   margin: 0 auto;
 }
 
