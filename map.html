@@ -33,9 +33,11 @@
                 var mapaScript = document.createElement('script');
                 mapaScript.src = "https://mapa.wirtualneszlaki.pl/app/js/mapa.js?v=20261214-coordinates-haptics1";
                 mapaScript.onload = function () {
-                    var trailScript = document.createElement('script');
-                    trailScript.src = "https://mapa.wirtualneszlaki.pl/app/js/map-layers/ws09-trail.js?v=20261216-ws09-1";
-                    document.body.appendChild(trailScript);
+                    if (new URLSearchParams(window.location.search).has('ws_trail')) {
+                        var trailScript = document.createElement('script');
+                        trailScript.src = "https://mapa.wirtualneszlaki.pl/app/js/map-layers/ws09-trail.js?v=20261216-ws09-1";
+                        document.body.appendChild(trailScript);
+                    }
                     // Po zakończeniu ładowania mapa.js, ładowanie init.js
                     var initScript = document.createElement('script');
                     initScript.src = "{$bat.theme}/js/init.js?20261213-resizeobserver1";
