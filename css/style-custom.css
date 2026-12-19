@@ -195,7 +195,7 @@ article li:not(.dropdown-content li):not(#mapSearchList li) {
 }
 
 #wsmap-content img {
-  max-width: 100%;
+  max-width: 320px;
   height: auto;
 }
 
@@ -451,23 +451,33 @@ h4 {
 }
 
 .reklamowka_header_footer.wsmap-mobile-ad-placement {
-  height: auto !important;
-  min-height: 50px !important;
+  display: block !important;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 320px;
+  height: 62px !important;
+  min-height: 62px !important;
+  max-height: 62px !important;
   padding: 0 !important;
   margin: 0 auto;
 }
 
 .reklamowka_header_footer.wsmap-mobile-ad-placement.wsmap-gam-mobile-ad-placement {
+  display: block !important;
   box-sizing: border-box;
-  width: 320px;
-  max-width: 100%;
-  height: auto !important;
-  min-height: 50px !important;
+  width: 100%;
+  max-width: 320px;
+  height: 62px !important;
+  min-height: 62px !important;
+  max-height: 62px !important;
   padding: 0 !important;
   margin: 0 auto 8px;
 }
 
 .wsmap-gam-mobile-ad-slot {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
   box-sizing: border-box;
   width: 100%;
   height: 50px;

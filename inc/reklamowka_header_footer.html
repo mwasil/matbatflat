@@ -61,17 +61,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function onParentResize() {
       const width = parent.getBoundingClientRect().width;
-      // Showing the slot changes parent height; eligibility depends on width only.
       if (width === observedParentWidth) return;
       observedParentWidth = width;
       scheduleGamPlacementUpdate();
     }
-    function fits() {
+    function availableWidth() {
       const style = window.getComputedStyle(parent);
       const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
       const width = Math.min(parent.clientWidth - padding, parent.getBoundingClientRect().width - padding -
         (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0));
-      return parent.getClientRects().length > 0 && style.visibility !== 'hidden' && width >= 320;
+      return parent.getClientRects().length > 0 && style.visibility !== 'hidden' ? width : 0;
+    }
+    function fits() {
+      return availableWidth() >= 300;
     }
     function finish(destroy) {
       if (finished) return;
@@ -123,15 +125,20 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         try {
+          const requestedSizes = availableWidth() >= 320 ? [[320, 50], [300, 50]] : [[300, 50]];
           gamSlot = window.googletag.defineSlot(
-            '/23338591918/Mapa_Boczny_Panel/Mapa_Mobile_Banner_320x50', [320, 50], slotId
+            '/23338591918/Mapa_Boczny_Panel/Mapa_Mobile_Banner_320x50', requestedSizes, slotId
           );
           if (!gamSlot) { finish(false); return; }
           window.googletag.setConfig({ autoRefresh: { backForwardCache: false, heavyAds: false } });
           gamSlot.setConfig({ adExpansion: { enabled: false } });
           const pubads = window.googletag.pubads();
           pubads.addEventListener('slotRenderEnded', (event) => {
-            if (event.slot === gamSlot && event.isEmpty) finish(false);
+            if (event.slot !== gamSlot) return;
+            const size = event.size;
+            const acceptedSize = Array.isArray(size) && size.length === 2 && size[1] === 50 &&
+              (size[0] === 300 || size[0] === 320);
+            if (event.isEmpty || !acceptedSize) finish(false);
           });
           gamSlot.addService(pubads);
           window.googletag.enableServices();
