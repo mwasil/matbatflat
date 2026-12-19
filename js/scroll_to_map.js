@@ -36,6 +36,7 @@
   let mobileScrollRevision = 0;
   let mobileSnapTargetY = 0;
   let touchStartedOnMap = false;
+  let suspendedUntil = 0;
   let hasUserInteractionSinceSnap = false;
   let mobileSnapDidMove = false;
   let mobileHapticFired = false;
@@ -44,6 +45,27 @@
   let mobileSnapRelayoutTimer = null;
   let mobileSnapRelayoutPending = false;
   const MOBILE_AD_HEADER_GAP = 12;
+
+  function isSuspended() {
+    return Date.now() < suspendedUntil;
+  }
+
+  window.wsSuspendMapSnapScroll = function (duration) {
+    suspendedUntil = Math.max(suspendedUntil, Date.now() + (Number.isFinite(duration) ? duration : 1600));
+    if (mobileSnapActive) window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+    mobileSnapActive = false;
+    mobileSnapViewActive = false;
+    pendingMobileSnap = false;
+    pendingCtaSnap = false;
+    holding = false;
+    isReleased = false;
+    needsToExitSnapZone = true;
+    clearTimeout(mobileScrollIdleTimer);
+    clearTimeout(mobileSnapRelayoutTimer);
+    mobileSnapRelayoutPending = false;
+    clearTimeout(releaseTimer);
+    clearTimeout(guardTimer);
+  };
 
   function isMobileAdVisible(placement) {
     if (!placement || placement.hidden || !isMobileSnapViewport() || document.body.classList.contains('static')) return false;
@@ -163,7 +185,7 @@
   }
 
   function startMobileSnap(force) {
-    if (mobileSnapActive || (!force && (holding || isReleased || needsToExitSnapZone))) return;
+    if (isSuspended() || mobileSnapActive || (!force && (holding || isReleased || needsToExitSnapZone))) return;
     clearTimeout(mobileScrollIdleTimer);
     if (releaseTimer) clearTimeout(releaseTimer);
     if (guardTimer) clearTimeout(guardTimer);
@@ -355,6 +377,10 @@
 
   // --- OBSŁUGA SCROLL (GŁÓWNA LOGIKA) ---
   function onScroll() {
+    if (isSuspended()) {
+      lastBottom = getSnapBottom();
+      return;
+    }
     if (isMobileSnapViewport()) {
       mobileScrollRevision++;
       if (mobileSnapActive) {

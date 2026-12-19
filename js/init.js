@@ -14,8 +14,14 @@ window.wsMapGetVisibleHeaderBottom = function () {
   return bottom;
 };
 
+var wsMapHeaderGeometryFrame = null;
 function notifyWsMapHeaderGeometryChange() {
-  window.dispatchEvent(new Event('wsmap:header-geometry-change'));
+  if (wsMapHeaderGeometryFrame !== null) return;
+  // Keep geometry writes out of ResizeObserver's synchronous delivery cycle.
+  wsMapHeaderGeometryFrame = window.requestAnimationFrame(function () {
+    wsMapHeaderGeometryFrame = null;
+    window.dispatchEvent(new Event('wsmap:header-geometry-change'));
+  });
 }
 function initWsMapViewportHeight() {
   if (!document.querySelector('#map, #map-3d')) return;
@@ -25,9 +31,10 @@ function initWsMapViewportHeight() {
       ? Math.ceil(window.wsMapGetVisibleHeaderBottom()) + 'px'
       : '';
     var currentHeight = document.documentElement.style.getPropertyValue(property).trim();
+    if (currentHeight === nextHeight) return;
     if (nextHeight) document.documentElement.style.setProperty(property, nextHeight);
     else document.documentElement.style.removeProperty(property);
-    if (currentHeight !== nextHeight) window.dispatchEvent(new Event('resize'));
+    window.dispatchEvent(new Event('resize'));
   }
   updateMapViewportHeight();
   window.addEventListener('resize', updateMapViewportHeight, { passive: true });

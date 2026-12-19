@@ -47,6 +47,25 @@ document.addEventListener('DOMContentLoaded', () => {
     let finished = false;
     let gamSlot = null;
     let observer = null;
+    let placementResizeFrame = null;
+    let observedParentWidth = parent.getBoundingClientRect().width;
+    function setPlacementHidden(hidden) {
+      if (placement.hidden !== hidden) placement.hidden = hidden;
+    }
+    function scheduleGamPlacementUpdate() {
+      if (placementResizeFrame !== null) return;
+      placementResizeFrame = window.requestAnimationFrame(() => {
+        placementResizeFrame = null;
+        updateGamPlacement();
+      });
+    }
+    function onParentResize() {
+      const width = parent.getBoundingClientRect().width;
+      // Showing the slot changes parent height; eligibility depends on width only.
+      if (width === observedParentWidth) return;
+      observedParentWidth = width;
+      scheduleGamPlacementUpdate();
+    }
     function fits() {
       const style = window.getComputedStyle(parent);
       const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
@@ -61,21 +80,25 @@ document.addEventListener('DOMContentLoaded', () => {
         try { window.googletag.destroySlots([gamSlot]); } catch (error) { /* Stop without retrying. */ }
       }
       gamSlot = null;
-      placement.hidden = true;
+      setPlacementHidden(true);
       window.dispatchEvent(new CustomEvent('wsmap:mobile-ad-removed'));
-      window.removeEventListener('resize', updateGamPlacement);
+      window.removeEventListener('resize', scheduleGamPlacementUpdate);
       if (observer) observer.disconnect();
+      if (placementResizeFrame !== null) {
+        window.cancelAnimationFrame(placementResizeFrame);
+        placementResizeFrame = null;
+      }
     }
     function updateGamPlacement() {
       if (finished) return;
       if (!fits()) {
         if (gamSlot) finish(true);
-        else placement.hidden = true;
+        else setPlacementHidden(true);
         return;
       }
       if (gamSlot || window.__wsmapGamMobileBannerInitialized) return;
-      if (window.matchMedia('(min-width: 993px)').matches) { placement.hidden = true; return; }
-      placement.hidden = false;
+      if (window.matchMedia('(min-width: 993px)').matches) { setPlacementHidden(true); return; }
+      setPlacementHidden(false);
       if (queued) return;
       queued = true;
       window.googletag = window.googletag || {};
@@ -96,7 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
         queued = false;
         if (finished) return;
         if (!fits() || window.matchMedia('(min-width: 993px)').matches) {
-          placement.hidden = true;
+          setPlacementHidden(true);
           return;
         }
         try {
@@ -117,9 +140,9 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (error) { finish(true); }
       });
     }
-    window.addEventListener('resize', updateGamPlacement);
+    window.addEventListener('resize', scheduleGamPlacementUpdate);
     if (typeof ResizeObserver === 'function') {
-      observer = new ResizeObserver(updateGamPlacement);
+      observer = new ResizeObserver(onParentResize);
       observer.observe(parent);
     }
     updateGamPlacement();

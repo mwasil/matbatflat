@@ -1398,7 +1398,7 @@
     href="{?= (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? " https" : "http" ) . "://$_SERVER[HTTP_HOST]"
     ."/feed" ?}" />
   <script src="https://mapa.wirtualneszlaki.pl/app/js/jquery/3.7.1/jquery-3.7.1.min.js" defer></script>
-  <script src="{$bat.theme}/js/materialize.min.js" defer></script>
+  <script src="{$bat.theme}/js/materialize.min.js?20261213-dropdown-enter-guard" defer></script>
 
   <script>
     const currentHash = window.location.hash.substring(1); // Usuwa znak #
@@ -1446,9 +1446,10 @@ var  timeout = 300; // Timeout value to remove the flicker (in milliseconds)
   {if: !$wsPhysicalMap3D}
   <script defer src="{$bat.path}/app/js/proj4-compressed.js"></script>
 
-  <script defer src="{$bat.path}/app/js/script.min.js?2026-04-15-04-13-43"></script>
+  <script defer src="{$bat.path}/app/js/map-search-navigation.js?v=20261219-search-scroll2"></script>
+  <script defer src="{$bat.path}/app/js/script.min.js?v=20261219-touch1"></script>
 
-  <script src="https://mapa.wirtualneszlaki.pl/app/js/map-utils.js?2026-09-18-21-00-00" defer></script>
+  <script src="https://mapa.wirtualneszlaki.pl/app/js/map-utils.js?v=20261214-coordinates-haptics2" defer></script>
   {/if}
 
 

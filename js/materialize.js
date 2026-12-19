@@ -2499,6 +2499,7 @@ $jscomp.polyfill = function (e, r, p, m) {
         } else if (e.which === M.keys.ENTER && this.isOpen) {
           // Search for <a> and <button>
           var focusedElement = this.dropdownEl.children[this.focusedIndex];
+          if (!focusedElement) return;
           var $activatableElement = $(focusedElement).find('a, button').first();
 
           // Click a or button tag if exists, otherwise click li tag

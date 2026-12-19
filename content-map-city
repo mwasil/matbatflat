@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', function() {
         mapaScript.onload = function() {
             // Po zakończeniu ładowania mapa.js, ładowanie init.js
             var initScript = document.createElement('script');
-            initScript.src = "{$bat.theme}/js/init.js?20261211-b2-geometry1";
+            initScript.src = "{$bat.theme}/js/init.js?20261213-resizeobserver1";
             document.body.appendChild(initScript);
         };
         document.body.appendChild(mapaScript);
