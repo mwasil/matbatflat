@@ -129,13 +129,28 @@
     const containsPlacement = function (node) {
       return node instanceof Element && (node.matches(selector) || Boolean(node.querySelector(selector)));
     };
+    let observedAd = null;
+    const adResize = typeof ResizeObserver === "function" ? new ResizeObserver(function () {
+      if (syncMobileAdMapHeight()) retargetMobileSnapAfterAdRemoval();
+    }) : null;
+    function observeAdSize() {
+      const next = document.querySelector(selector);
+      if (!adResize || next === observedAd) return;
+      if (observedAd) adResize.unobserve(observedAd);
+      observedAd = next;
+      if (observedAd) adResize.observe(observedAd);
+    }
+    observeAdSize();
     mobileAdInsetObserver = new MutationObserver(function (records) {
       const relevant = records.some(function (record) {
         return record.type === 'attributes'
           ? record.target.matches(selector)
           : Array.from(record.addedNodes).concat(Array.from(record.removedNodes)).some(containsPlacement);
       });
-      if (relevant) syncMobileAdMapHeight();
+      if (relevant) {
+        observeAdSize();
+        syncMobileAdMapHeight();
+      }
     });
     mobileAdInsetObserver.observe(document.body, {
       subtree: true,
@@ -157,6 +172,8 @@
   }
 
   function getSnapTargetY() {
+    const navigation = window.wsMapNavigationTarget && window.wsMapNavigationTarget();
+    if (isMobileSnapViewport() && navigation && navigation.ad) return navigation.top;
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
     const target = window.scrollY + getSnapBottom() - viewportHeight;
     const maxScrollY = Math.max(0, document.documentElement.scrollHeight - viewportHeight);
@@ -309,6 +326,10 @@
     const link = event.target instanceof Element ? event.target.closest('.btn.pushpin[data-map-target]') : null;
     if (!link || !isMobileSnapViewport()) return;
     event.preventDefault();
+    if (window.wsScrollMapSearchToMap) {
+      window.wsScrollMapSearchToMap();
+      return;
+    }
     const mobileAdPlacement = document.querySelector('.wsmap-mobile-ad-placement');
     hasUserInteractionSinceSnap = !isMobileAdVisible(mobileAdPlacement) && event.isTrusted;
     pendingCtaSnap = true;
