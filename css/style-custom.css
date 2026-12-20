@@ -1043,3 +1043,9 @@ announcement-content a:hover {
     min-height: 0;
   }
 }
+
+@media (max-width: 992px) {
+  nav .nav-wrapper > .col > .sidenav-trigger.right {
+    margin: 0 2px !important;
+  }
+}
