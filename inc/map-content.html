@@ -1,3 +1,4 @@
+{? $page['content'] = preg_replace('~(/app/pages/rzeki_bdot10k\.js)(?:\?[A-Za-z0-9._=-]+)?~', '$1?v=20261222-river-dom1', $page['content']) ?}
 {? $page['content'] = preg_replace('~(/app/pages/(?:gminy_dane_2026|gminy_2025_dane_2024|gminy_miasta_4326|jedn_ew_miasta_dane_2026|mapa_polski|mapa_powiatow|obreby_ewidencyjne_4326|powiaty_dane_2026|wojewodztwa|wojewodztwa_dane_2026)\\.js)(?:\\?v=[A-Za-z0-9._-]+)?~', '$1?v=20261220-admin-bw1', $page['content']) ?}
 {? $split_content = (strpos($page['content'], ':::') !== false) ? preg_split('/<[^>]+>:::<\/[^>]+>|:::/', $page['content'], (substr_count($page['content'], ':::') >= 2 ? 3 : 2)) : false ?}
 {if: !$split_content}
