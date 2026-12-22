@@ -1049,3 +1049,27 @@ announcement-content a:hover {
     margin: 0 2px !important;
   }
 }
+
+/* Keep the routing panel within the map on mobile. Other controls retain their height. */
+@media (max-width: 1024px) {
+  #map .leaflet-top.leaflet-right.ws-routing-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    height: 100%;
+    padding-bottom: 10px;
+    box-sizing: border-box;
+  }
+  #map .ws-routing-controls > * {
+    flex: 0 0 auto;
+  }
+  #map .ws-routing-controls > .leaflet-routing-container {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #map .ws-routing-controls > .leaflet-routing-container-hide {
+    flex-shrink: 0;
+  }
+}
