@@ -1064,12 +1064,17 @@ announcement-content a:hover {
     flex: 0 0 auto;
   }
   #map .ws-routing-controls > .leaflet-routing-container {
+    transition: none;
+  }
+  #map .ws-routing-controls > .leaflet-routing-container:not(.leaflet-routing-container-hide) {
     flex: 0 1 auto;
     min-height: 0;
+    height: auto;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
   #map .ws-routing-controls > .leaflet-routing-container-hide {
-    flex-shrink: 0;
+    flex: 0 0 auto;
+    overflow: visible;
   }
 }
