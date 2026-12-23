@@ -30,7 +30,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     // Ładujemy map-utils.js
     var utilsScript = document.createElement('script');
-    utilsScript.src = "https://mapa.wirtualneszlaki.pl/app/js/map-utils.js?2024-10-11-18-42-15";
+    utilsScript.src = "https://mapa.wirtualneszlaki.pl/app/js/map-utils.js?20261222-streetview1";
     utilsScript.onload = function() {
         // Po załadowaniu map-utils.js, ładujemy mapa.js
         var mapaScript = document.createElement('script');
