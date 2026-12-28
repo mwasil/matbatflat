@@ -2,10 +2,15 @@
 const coffeeModalDebugMode = false;
 
 // --- Ustawienia Częstotliwości i Czasu ---
-const coffeeExperimentName = 'coffee_popup_copy_v1';
+const coffeeExperimentName = 'coffee_popup_exit_intent_v1';
+// Set the UTC window immediately before production activation.
+const coffeeExperimentStartsAt = Date.parse('2026-12-28T17:20:00Z');
+const coffeeExperimentEndsAt = coffeeExperimentStartsAt + 12 * 7 * 86400000;
 const coffeeExperimentVariants = [
-    { key: 'control', label: 'Komunikat obecny · 20 s + 2 s bezczynności', seconds: 20, idleSeconds: 2 },
-    { key: 'support_v1', label: 'Wsparcie rozwoju map · 20 s + 2 s bezczynności', seconds: 20, idleSeconds: 2 }
+    { key: 'timer', label: 'A · 20 s zegarowych', seconds: 20, idleSeconds: 2 },
+    { key: 'exit_intent', label: 'B · exit intent', seconds: 20, idleSeconds: 2 },
+    { key: 'baseline', label: 'Poza A/B · dotychczasowy czas', seconds: 20, idleSeconds: 2 },
+    { key: 'unassigned', label: 'Bez kwalifikacji', seconds: 20, idleSeconds: 2 }
 ];
 const coffeeCopyTreatment = {
     pl: {
@@ -50,69 +55,95 @@ let mapObserverAttached = false;
 let coffeeButtonObserverAttached = false;
 let coffeeExternalLinkObserverAttached = false;
 let lastCoffeeModalShownSignalTime = 0;
-let coffeePopupOpenStartedAt = 0;
 let coffeePopupOpenSource = 'manual';
+let coffeePopupInstance = null;
+let coffeeTriggerReason = null;
+let coffeeMouseConfirmed = false;
+let coffeeExitController = null;
+let coffeeEnrollment = null;
+let coffeeQualificationClock = null;
+
+function coffeeStorageGet(key) {
+    try { return localStorage.getItem(key); } catch (error) { return null; }
+}
+
+function coffeeStorageSet(key, value) {
+    try { localStorage.setItem(key, value); return true; } catch (error) { return false; }
+}
+
+function coffeeStorageAvailable() {
+    const key = 'coffeeStorageProbe';
+    try { localStorage.setItem(key, '1'); localStorage.removeItem(key); return true; }
+    catch (error) { return false; }
+}
 
 function getCoffeeExperimentContext() {
-    const storagePrefix = 'coffeeExperiment_' + coffeeExperimentName + '_';
-    const visitorStorageKey = storagePrefix + 'visitorId';
-    const variantStorageKey = storagePrefix + 'variantKey';
-
+    const prefix = 'coffeeExperiment_' + coffeeExperimentName + '_';
     let visitorId = '';
-    let variantKey = '';
-    let isNewAssignment = false;
-
     try {
-        visitorId = localStorage.getItem(visitorStorageKey) || '';
-        if (!visitorId && window.crypto && typeof window.crypto.randomUUID === 'function') {
-            visitorId = window.crypto.randomUUID();
-        }
+        visitorId = localStorage.getItem(prefix + 'visitorId') || '';
         if (!visitorId) {
-            visitorId = 'v-' + Date.now().toString(36) + '-' +
-                Math.random().toString(36).slice(2, 12);
-        }
-        localStorage.setItem(visitorStorageKey, visitorId);
-
-        variantKey = localStorage.getItem(variantStorageKey) || '';
-
-        if (!coffeeExperimentVariants.some(function (variant) {
-            return variant.key === variantKey;
-        })) {
-            const assignedVariant = coffeeExperimentVariants[
-                Math.floor(Math.random() * coffeeExperimentVariants.length)
-            ];
-            variantKey = assignedVariant.key;
-            localStorage.setItem(variantStorageKey, variantKey);
-            isNewAssignment = true;
+            visitorId = window.crypto && typeof window.crypto.randomUUID === 'function'
+                ? window.crypto.randomUUID()
+                : 'v-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+            localStorage.setItem(prefix + 'visitorId', visitorId);
         }
     } catch (error) {
-        visitorId = visitorId || 'session-' + Date.now().toString(36) + '-' +
-            Math.random().toString(36).slice(2, 12);
+        visitorId = 'session-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
     }
-
-    let assignedVariant = coffeeExperimentVariants.find(function (variant) {
-        return variant.key === variantKey;
-    });
-    if (!assignedVariant) {
-        assignedVariant = coffeeExperimentVariants[0];
-        variantKey = assignedVariant.key;
-        isNewAssignment = true;
-    }
-
-    return {
-        visitorId: visitorId,
-        variantKey: assignedVariant.key,
-        variantLabel: assignedVariant.label,
-        variantSeconds: assignedVariant.seconds,
-        idleSeconds: assignedVariant.idleSeconds,
-        isNewAssignment: isNewAssignment
-    };
+    const variant = coffeeExperimentVariants[3];
+    return { visitorId: visitorId, variantKey: variant.key, variantLabel: variant.label,
+        variantSeconds: variant.seconds, idleSeconds: variant.idleSeconds, isNewAssignment: false };
 }
 
 const coffeeExperimentContext = getCoffeeExperimentContext();
 
+function coffeeHasDesktopMouse() {
+    return window.innerWidth >= 1024 && window.matchMedia &&
+        window.matchMedia('(hover: hover) and (pointer: fine)').matches && coffeeMouseConfirmed;
+}
+
+function enrollCoffeeExperiment() {
+    const key = 'coffeeExperiment_' + coffeeExperimentName + '_enrollment';
+    let stored = null;
+    try { stored = JSON.parse(coffeeStorageGet(key) || 'null'); } catch (error) {}
+    if (Date.now() < coffeeExperimentStartsAt || Date.now() >= coffeeExperimentEndsAt) {
+        coffeeEnrollment = { key: 'baseline', device: getCoffeeDeviceType() };
+        coffeeExperimentContext.variantKey = 'baseline';
+        coffeeExperimentContext.variantLabel = coffeeExperimentVariants[2].label;
+        return true;
+    }
+    const valid = stored && ['timer', 'exit_intent', 'baseline'].includes(stored.key);
+    // A resized or touch-only visit uses baseline without replacing the
+    // browser's saved desktop assignment.
+    const temporaryBaseline = valid && stored.key !== 'baseline' && !coffeeHasDesktopMouse();
+    coffeeEnrollment = temporaryBaseline ? { key: 'baseline', device: getCoffeeDeviceType() } : valid ? stored : {
+        key: coffeeHasDesktopMouse() ? (Math.random() < 0.5 ? 'timer' : 'exit_intent') : 'baseline',
+        device: getCoffeeDeviceType()
+    };
+    if (!valid && !coffeeStorageSet(key, JSON.stringify(coffeeEnrollment))) return false;
+    const variant = coffeeExperimentVariants.find(function (item) { return item.key === coffeeEnrollment.key; });
+    coffeeExperimentContext.variantKey = variant.key;
+    coffeeExperimentContext.variantLabel = variant.label;
+    coffeeExperimentContext.variantSeconds = variant.seconds;
+    coffeeExperimentContext.idleSeconds = variant.idleSeconds;
+    coffeeExperimentContext.isNewAssignment = !valid;
+    if (!valid) sendCoffeeExperimentAssignmentIfNeeded();
+    return true;
+}
+
+document.addEventListener('pointerdown', function (event) {
+    if (!event.isTrusted) return;
+    if (event.pointerType === 'mouse') {
+        coffeeMouseConfirmed = true;
+        if (popupCountdownReady) setTimeout(showPopupWhenIdleIfReady, 0);
+    } else if (event.pointerType === 'touch') {
+        coffeeMouseConfirmed = false;
+    }
+}, { capture: true, passive: true });
+
 function applyCoffeeCopyVariant(variantKey) {
-    const slots = document.querySelectorAll('#modal-coffee [data-coffee-copy-slot]');
+    const slots = document.querySelectorAll('#modal-coffee [data-coffee-copy-slot="support"], #modal-coffee [data-coffee-copy-slot="benefit"]');
     if (!slots.length) {
         return;
     }
@@ -156,7 +187,7 @@ function getCoffeeDeviceType() {
 }
 
 function getCoffeePageContext() {
-    const pageUrl = window.location.href.split('#')[0];
+    const pageUrl = window.location.origin + window.location.pathname;
     const parsedUrl = new URL(pageUrl, window.location.origin);
     let referrerHost = '';
 
@@ -170,7 +201,7 @@ function getCoffeePageContext() {
 
     return {
         page_url: pageUrl.slice(0, 1000),
-        page_path: (parsedUrl.pathname + parsedUrl.search).slice(0, 500),
+        page_path: parsedUrl.pathname.slice(0, 500),
         device_type: getCoffeeDeviceType(),
         viewport_width: window.innerWidth || document.documentElement.clientWidth || 0,
         referrer_host: referrerHost.slice(0, 255)
@@ -196,6 +227,8 @@ function sendCoffeeExperimentEvent(eventType, details) {
         base_wait_seconds: coffeeExperimentContext.variantSeconds,
         idle_wait_seconds: coffeeExperimentContext.idleSeconds,
         visitor_id: coffeeExperimentContext.visitorId,
+        cohort: coffeeEnrollment ? (coffeeEnrollment.key === 'baseline' ? 'baseline' : 'desktop_mouse') : null,
+        enrollment_device: coffeeEnrollment ? coffeeEnrollment.device : null,
         client_timestamp: Date.now(),
         popup_type: 'main',
         popup_source: 'map_interaction'
@@ -240,29 +273,82 @@ function sendCoffeeExperimentAssignmentIfNeeded() {
     });
 }
 
-function recordCoffeePopupClosed(closeReason) {
-    if (!coffeePopupOpenStartedAt) {
-        return;
+function updateCoffeeExposure(paused) {
+    const item = coffeePopupInstance;
+    if (!item) return;
+    const now = performance.now();
+    if (item.visibleSince !== null) item.visibleMs += now - item.visibleSince;
+    if (item.focusedSince !== null) item.focusedMs += now - item.focusedSince;
+    item.visibleSince = null;
+    item.focusedSince = null;
+    if (!paused && document.visibilityState === 'visible') {
+        item.visibleSince = now;
+        item.wasVisible = true;
+        if (document.hasFocus()) item.focusedSince = now;
+        if (item.wasHidden) item.returned = true;
+    } else {
+        item.wasHidden = true;
     }
-
-    const popupType = $('#modal-coffee-download').hasClass('open') ? 'download' : 'main';
-    const popupSource = popupType === 'download' ? 'download' : coffeePopupOpenSource;
-
-    sendCoffeeExperimentEvent('popup_closed', {
-        popup_type: popupType,
-        popup_source: popupSource,
-        close_reason: closeReason || 'modal',
-        duration_seconds: Math.max(
-            0,
-            (Date.now() - coffeePopupOpenStartedAt) / 1000
-        )
-    });
-    coffeePopupOpenStartedAt = 0;
 }
 
-window.addEventListener('pagehide', function () {
-    recordCoffeePopupClosed('pagehide');
+function updateCoffeeQualificationClock(paused) {
+    const clock = coffeeQualificationClock;
+    if (!clock) return;
+    const now = performance.now();
+    if (clock.since !== null) clock.ms += now - clock.since;
+    clock.since = !paused && document.visibilityState === 'visible' && document.hasFocus() ? now : null;
+}
+
+function coffeeActiveSeconds() {
+    updateCoffeeQualificationClock(false);
+    const clock = coffeeQualificationClock;
+    return clock ? clock.ms / 1000 : null;
+}
+
+function beginCoffeePopup(type, source) {
+    coffeePopupInstance = {
+        id: createCoffeeEventId(), type: type, source: source, started: Date.now(),
+        reason: type === 'main' && source === 'map_interaction' ? coffeeTriggerReason : null,
+        visibleSince: null, focusedSince: null, visibleMs: 0, focusedMs: 0,
+        wasVisible: false, wasHidden: false, returned: false
+    };
+    updateCoffeeExposure(false);
+    return coffeePopupInstance;
+}
+
+function coffeeInstanceDetails(item) {
+    if (!item) return {};
+    return { popup_instance_id: item.id, trigger_reason: item.reason ? item.reason.reason : null,
+        active_seconds: item.reason ? item.reason.activeSeconds : null,
+        idle_seconds: item.reason ? item.reason.idleSeconds : null };
+}
+
+function recordCoffeePopupClosed(closeReason) {
+    const item = coffeePopupInstance;
+    if (!item) return;
+    updateCoffeeExposure(true);
+    sendCoffeeExperimentEvent('popup_closed', Object.assign(coffeeInstanceDetails(item), {
+        popup_type: item.type, popup_source: item.source, close_reason: closeReason || 'modal',
+        duration_seconds: Math.max(0, (Date.now() - item.started) / 1000),
+        foreground_seconds: item.visibleMs / 1000, focused_seconds: item.focusedMs / 1000,
+        was_visible: item.wasVisible, returned_to_popup: item.returned
+    }));
+    coffeePopupInstance = null;
+}
+
+function updateCoffeeVisibility() {
+    updateCoffeeExposure(false);
+    updateCoffeeQualificationClock(false);
+}
+document.addEventListener('visibilitychange', updateCoffeeVisibility);
+window.addEventListener('focus', updateCoffeeVisibility);
+window.addEventListener('blur', updateCoffeeVisibility);
+window.addEventListener('pagehide', function (event) {
+    updateCoffeeQualificationClock(true);
+    if (event.persisted) updateCoffeeExposure(true);
+    else recordCoffeePopupClosed('pagehide');
 });
+window.addEventListener('pageshow', updateCoffeeVisibility);
 
 // Funkcja do wysyłania zdarzenia do GA4
 function sendGA4Event(customEventName, customEventLabel) {
@@ -296,6 +382,8 @@ function sendCoffeeModalShownEvent() {
 }
 
 function showCoffeePopup(state) {
+    if (!canOpenCoffeeAutomatically()) return;
+    if (coffeeExperimentContext.variantKey === 'timer' && !coffeeHasDesktopMouse()) return;
     if ($('#modal-coffee-download').hasClass('open')) {
         popupCountdownStarted = false;
         return;
@@ -318,18 +406,23 @@ function showCoffeePopup(state) {
     }
 
     coffeePopupOpenSource = 'map_interaction';
-    applyCoffeeCopyVariant(coffeeExperimentContext.variantKey);
+    if (!coffeeTriggerReason) {
+        coffeeTriggerReason = { reason: 'timer', activeSeconds: coffeeActiveSeconds(),
+            idleSeconds: Math.max(0, Date.now() - lastMapInteractionAt) / 1000 };
+    }
+    coffeeQualificationClock = null;
+    applyCoffeeCopyVariant('support_v1');
     $('#modal-coffee').modal('open');
     sendCoffeeModalShownEvent();
     popupAlreadyShownThisSession = true;
 
-    localStorage.setItem('lastCoffeePopup', String(showTime));
+    coffeeStorageSet('lastCoffeePopup', String(showTime));
 
     state.popupViewCount += 1;
-    localStorage.setItem('coffeePopupViewCount', String(state.popupViewCount));
+    coffeeStorageSet('coffeePopupViewCount', String(state.popupViewCount));
 
     state.displayCycleDay += 1;
-    localStorage.setItem(
+    coffeeStorageSet(
         'coffeePopupDisplayCycleDay',
         String(state.displayCycleDay)
     );
@@ -340,13 +433,13 @@ function showCoffeePopup(state) {
 
     if (state.displayCycleDay >= maxDisplayDaysInCycle) {
         state.lastLongBreakStart = showTime;
-        localStorage.setItem(
+        coffeeStorageSet(
             'coffeePopupLastLongBreakStart',
             String(state.lastLongBreakStart)
         );
 
         state.displayCycleDay = 0;
-        localStorage.setItem('coffeePopupDisplayCycleDay', '0');
+        coffeeStorageSet('coffeePopupDisplayCycleDay', '0');
 
         if (coffeeModalDebugMode) {
             console.log(
@@ -367,18 +460,18 @@ function getPopupEligibilityState() {
     const intervalInMs = intervalInHours * 60 * 60 * 1000;
     const longBreakInMs = daysInLongBreak * 24 * 60 * 60 * 1000;
 
-    let lastPopupShown = parseInt(localStorage.getItem('lastCoffeePopup') || '0', 10);
-    let popupViewCount = parseInt(localStorage.getItem('coffeePopupViewCount') || '0', 10);
+    let lastPopupShown = parseInt(coffeeStorageGet('lastCoffeePopup') || '0', 10);
+    let popupViewCount = parseInt(coffeeStorageGet('coffeePopupViewCount') || '0', 10);
     let firstPopupViewTimestamp = parseInt(
-        localStorage.getItem('coffeePopupFirstViewTimestamp') || '0',
+        coffeeStorageGet('coffeePopupFirstViewTimestamp') || '0',
         10
     );
     let displayCycleDay = parseInt(
-        localStorage.getItem('coffeePopupDisplayCycleDay') || '0',
+        coffeeStorageGet('coffeePopupDisplayCycleDay') || '0',
         10
     );
     let lastLongBreakStart = parseInt(
-        localStorage.getItem('coffeePopupLastLongBreakStart') || '0',
+        coffeeStorageGet('coffeePopupLastLongBreakStart') || '0',
         10
     );
 
@@ -400,13 +493,13 @@ function getPopupEligibilityState() {
         }
     }
 
-    localStorage.setItem(
+    coffeeStorageSet(
         'coffeePopupFirstViewTimestamp',
         String(firstPopupViewTimestamp)
     );
-    localStorage.setItem('coffeePopupViewCount', String(popupViewCount));
-    localStorage.setItem('coffeePopupDisplayCycleDay', String(displayCycleDay));
-    localStorage.setItem('coffeePopupLastLongBreakStart', String(lastLongBreakStart));
+    coffeeStorageSet('coffeePopupViewCount', String(popupViewCount));
+    coffeeStorageSet('coffeePopupDisplayCycleDay', String(displayCycleDay));
+    coffeeStorageSet('coffeePopupLastLongBreakStart', String(lastLongBreakStart));
 
     const hasViewsLeft = popupViewCount < maxMonthlyViews;
     const popupNotRecentlyShown =
@@ -419,7 +512,7 @@ function getPopupEligibilityState() {
             inLongBreak = true;
         } else {
             lastLongBreakStart = 0;
-            localStorage.setItem('coffeePopupLastLongBreakStart', '0');
+            coffeeStorageSet('coffeePopupLastLongBreakStart', '0');
 
             if (coffeeModalDebugMode) {
                 console.log(
@@ -450,6 +543,155 @@ function getPopupEligibilityState() {
     };
 }
 
+function canOpenCoffeeAutomatically() {
+    const modal = document.getElementById('modal-coffee');
+    const fullscreen = document.fullscreenElement || document.webkitFullscreenElement;
+    return !!modal && (!fullscreen || fullscreen.contains(modal)) &&
+        !document.querySelector('.modal.open');
+}
+
+function createCoffeeExitController() {
+    const started = performance.now();
+    let activeMs = 0, activeSince = null, meaningfulAt = started, motionAt = started;
+    let thresholdAt = null, timer = null, wakeTimer = null, stopped = false, lastMoveSample = 0;
+    let trackingMoves = false;
+    const pointers = new Set();
+    const active = () => document.visibilityState === 'visible' && document.hasFocus();
+    const elapsed = now => activeMs + (activeSince === null ? 0 : now - activeSince);
+    const clear = () => { if (timer !== null) clearTimeout(timer); timer = null; };
+    function trackMoves(enabled) {
+        if (trackingMoves === enabled) return;
+        trackingMoves = enabled;
+        if (enabled) document.addEventListener('pointermove', move, { capture: true, passive: true });
+        else document.removeEventListener('pointermove', move, true);
+    }
+    const safe = () => {
+        const focus = document.activeElement;
+        const editing = focus && (focus.matches('input, textarea, select, [contenteditable="true"]'));
+        const menu = document.querySelector('.sidenav-overlay, .dropdown-content.active');
+        return active() && !pointers.size && !editing && !menu &&
+            coffeeHasDesktopMouse() && canOpenCoffeeAutomatically();
+    };
+    function stop() {
+        if (stopped) return;
+        stopped = true;
+        clear();
+        if (wakeTimer !== null) clearTimeout(wakeTimer);
+        document.removeEventListener('visibilitychange', updateActivity);
+        window.removeEventListener('focus', updateActivity);
+        window.removeEventListener('blur', updateActivity);
+        window.removeEventListener('pagehide', hide);
+        window.removeEventListener('pageshow', updateActivity);
+        document.removeEventListener('pointerdown', down, true);
+        document.removeEventListener('pointerup', up, true);
+        document.removeEventListener('pointercancel', up, true);
+        trackMoves(false);
+        document.removeEventListener('pointerout', exit, true);
+        document.removeEventListener('wheel', activity, true);
+        document.removeEventListener('keydown', activity, true);
+        document.removeEventListener('click', wake, true);
+        document.removeEventListener('focusout', wake, true);
+        document.removeEventListener('transitionend', wake, true);
+        document.removeEventListener('fullscreenchange', wake);
+        window.removeEventListener('resize', wake);
+    }
+    function open(reason, now) {
+        if (!safe()) return false;
+        const state = getPopupEligibilityState();
+        if (!state.isEligible || popupAlreadyShownThisSession) { stop(); return false; }
+        coffeeTriggerReason = { reason: reason, activeSeconds: elapsed(now) / 1000,
+            idleSeconds: Math.max(0, now - meaningfulAt) / 1000 };
+        stop();
+        showCoffeePopup(state);
+        return true;
+    }
+    function check() {
+        clear();
+        if (stopped || activeSince === null || !active()) return;
+        if (Date.now() >= coffeeExperimentEndsAt) { stop(); return; }
+        const now = performance.now(), total = elapsed(now);
+        if (total < 20000) { timer = setTimeout(check, 20000 - total); return; }
+        if (thresholdAt === null) {
+            thresholdAt = now - (total - 20000);
+            sendCoffeeExperimentEvent('popup_countdown_ready', {
+                popup_source: 'diagnostic', map_interaction_count: mapInteractionCount,
+                base_wait_elapsed_seconds: total / 1000, idle_required_seconds: 2
+            });
+        }
+        trackMoves(true);
+        const due = Math.max(thresholdAt, meaningfulAt, motionAt) + 10000;
+        if (now >= due) { open('idle_fallback', now); return; }
+        timer = setTimeout(check, due - now);
+    }
+    function updateActivity() {
+        if (stopped) return;
+        const now = performance.now();
+        if (activeSince !== null) { activeMs += now - activeSince; activeSince = null; }
+        if (active()) { activeSince = now; meaningfulAt = now; motionAt = now; }
+        else { pointers.clear(); trackMoves(false); }
+        check();
+    }
+    function hide(event) {
+        const now = performance.now();
+        if (activeSince !== null) { activeMs += now - activeSince; activeSince = null; }
+        pointers.clear();
+        clear();
+        if (!event.persisted) stop();
+    }
+    function activity(event) {
+        if (!event.isTrusted) return;
+        meaningfulAt = performance.now();
+        check();
+    }
+    function down(event) {
+        if (!event.isTrusted) return;
+        pointers.add(event.pointerId);
+        if (event.pointerType === 'touch') coffeeMouseConfirmed = false;
+        activity(event);
+    }
+    function up(event) { pointers.delete(event.pointerId); activity(event); }
+    function move(event) {
+        if (!event.isTrusted || event.pointerType !== 'mouse') return;
+        const now = performance.now();
+        if (now - lastMoveSample < 250) return;
+        lastMoveSample = now;
+        motionAt = now;
+        // Movement only postpones fallback. It never resets exit intent idle.
+    }
+    function exit(event) {
+        if (!event.isTrusted || event.pointerType !== 'mouse' || event.relatedTarget !== null ||
+            event.clientY < 0 || event.clientY > 10 || event.clientX < 0 ||
+            event.clientX > window.innerWidth || !safe()) return;
+        const now = performance.now();
+        if (elapsed(now) >= 20000 && now - meaningfulAt >= 2000) open('exit_intent', now);
+    }
+    function wake() {
+        if (stopped || wakeTimer !== null) return;
+        // Modal and menu handlers may finish after the captured event.
+        wakeTimer = setTimeout(function () { wakeTimer = null; if (!stopped) check(); }, 0);
+    }
+    document.addEventListener('visibilitychange', updateActivity);
+    window.addEventListener('focus', updateActivity);
+    window.addEventListener('blur', updateActivity);
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', updateActivity);
+    document.addEventListener('pointerdown', down, { capture: true, passive: true });
+    document.addEventListener('pointerup', up, { capture: true, passive: true });
+    document.addEventListener('pointercancel', up, { capture: true, passive: true });
+    document.addEventListener('pointerout', exit, { capture: true, passive: true });
+    document.addEventListener('wheel', activity, { capture: true, passive: true });
+    document.addEventListener('keydown', activity, true);
+    document.addEventListener('click', wake, true);
+    document.addEventListener('focusout', wake, true);
+    document.addEventListener('transitionend', wake, true);
+    document.addEventListener('fullscreenchange', wake);
+    window.addEventListener('resize', wake);
+    updateActivity();
+    return { stop: stop, wake: wake, mapActivity: function () {
+        if (!stopped) { meaningfulAt = performance.now(); check(); }
+    } };
+}
+
 // Start odliczania po osiągnięciu wymaganej liczby interakcji
 function clearPopupIdleTimer() {
     if (popupIdleTimer) {
@@ -460,6 +702,10 @@ function clearPopupIdleTimer() {
 
 function showPopupWhenIdleIfReady() {
     if (!popupCountdownReady || popupAlreadyShownThisSession) {
+        return;
+    }
+    if (coffeeExperimentContext.variantKey === 'timer' && Date.now() >= coffeeExperimentEndsAt) {
+        popupCountdownReady = false;
         return;
     }
 
@@ -481,6 +727,8 @@ function showPopupWhenIdleIfReady() {
         return;
     }
 
+    if (!canOpenCoffeeAutomatically()) return;
+    if (coffeeExperimentContext.variantKey === 'timer' && !coffeeHasDesktopMouse()) return;
     popupCountdownReady = false;
     clearPopupIdleTimer();
     showCoffeePopup(freshState);
@@ -501,6 +749,7 @@ function startPopupCountdownIfEligible() {
         return;
     }
 
+    if (!coffeeStorageAvailable()) return;
     const state = getPopupEligibilityState();
 
     if (!state.isEligible) {
@@ -510,8 +759,11 @@ function startPopupCountdownIfEligible() {
         return;
     }
 
+    if (!enrollCoffeeExperiment()) return;
     popupCountdownStarted = true;
     popupCountdownStartedAt = Date.now();
+    coffeeQualificationClock = { ms: 0, since: null };
+    updateCoffeeQualificationClock(false);
     popupCountdownReady = false;
     popupCountdownReadyAt = 0;
 
@@ -519,8 +771,15 @@ function startPopupCountdownIfEligible() {
         popup_type: 'main',
         popup_source: 'diagnostic',
         map_interaction_count: mapInteractionCount,
-        trigger_source: 'map_interaction'
+        trigger_source: 'map_interaction',
+        enrollment_device: coffeeEnrollment.device,
+        cohort: coffeeEnrollment.key === 'baseline' ? 'baseline' : 'desktop_mouse'
     });
+
+    if (coffeeExperimentContext.variantKey === 'exit_intent') {
+        coffeeExitController = createCoffeeExitController();
+        return;
+    }
 
     if (coffeeModalDebugMode) {
         console.log(
@@ -568,6 +827,7 @@ function registerMapInteraction(source) {
 
     mapInteractionCount += 1;
     lastMapInteractionAt = Date.now();
+    if (coffeeExitController) coffeeExitController.mapActivity();
 
     if (coffeeModalDebugMode) {
         console.log(
@@ -701,10 +961,10 @@ function attachCoffeeExternalLinkObserver() {
 
         const parentModal = link.closest('#modal-coffee-download');
         if (parentModal || coffeePopupOpenSource === 'map_interaction' || coffeePopupOpenSource === 'manual') {
-            sendCoffeeExperimentEvent('buycoffee_click', {
+            sendCoffeeExperimentEvent('buycoffee_click', Object.assign(coffeeInstanceDetails(coffeePopupInstance), {
                 popup_type: parentModal ? 'download' : 'main',
                 popup_source: parentModal ? 'download' : coffeePopupOpenSource
-            });
+            }));
         }
     }, true);
 }
@@ -836,8 +1096,9 @@ function animateDownloadCoffeeModalClose() {
 }
 
 function canShowDownloadCoffeePopup() {
+    if (!coffeeStorageAvailable()) return false;
     const lastShown = parseInt(
-        localStorage.getItem('lastCoffeeDownloadPopup') || '0',
+        coffeeStorageGet('lastCoffeeDownloadPopup') || '0',
         10
     );
     const intervalInMs = intervalInHours * 60 * 60 * 1000;
@@ -944,11 +1205,13 @@ $(document).ready(function () {
     $('#modal-coffee').modal({
         preventScrolling: false,
         onOpenStart: function () {
-            coffeePopupOpenStartedAt = Date.now();
             if (coffeePopupOpenSource === 'map_interaction' || coffeePopupOpenSource === 'manual') {
+                const instance = beginCoffeePopup('main', coffeePopupOpenSource);
                 const popupShownDetails = {
                     popup_type: 'main',
-                    popup_source: coffeePopupOpenSource
+                    popup_source: coffeePopupOpenSource,
+                    visibility_state: document.visibilityState,
+                    has_focus: document.hasFocus()
                 };
                 if (coffeePopupOpenSource === 'map_interaction') {
                     popupShownDetails.map_interaction_count = mapInteractionCount;
@@ -959,7 +1222,7 @@ $(document).ready(function () {
                     popupCountdownStartedAt = 0;
                     popupCountdownReadyAt = 0;
                 }
-                sendCoffeeExperimentEvent('popup_shown', popupShownDetails);
+                sendCoffeeExperimentEvent('popup_shown', Object.assign(popupShownDetails, coffeeInstanceDetails(instance)));
             }
             sendCoffeeModalShownEvent();
         },
@@ -971,18 +1234,22 @@ $(document).ready(function () {
                 downloadPopupPending = false;
                 requestDownloadCoffeePopup();
             }
+            if (coffeeExitController) coffeeExitController.wake();
+            if (popupCountdownReady) showPopupWhenIdleIfReady();
         }
     });
 
     $('#modal-coffee-download').modal({
         preventScrolling: false,
         onOpenStart: function () {
-            localStorage.setItem('lastCoffeeDownloadPopup', String(Date.now()));
-            coffeePopupOpenStartedAt = Date.now();
-            sendCoffeeExperimentEvent('popup_shown', {
+            coffeeStorageSet('lastCoffeeDownloadPopup', String(Date.now()));
+            const instance = beginCoffeePopup('download', 'download');
+            sendCoffeeExperimentEvent('popup_shown', Object.assign(coffeeInstanceDetails(instance), {
                 popup_type: 'download',
-                popup_source: 'download'
-            });
+                popup_source: 'download',
+                visibility_state: document.visibilityState,
+                has_focus: document.hasFocus()
+            }));
             sendGA4Event(
                 downloadPopupEventName,
                 'Popup_wsparcie_po_pobraniu'
@@ -998,7 +1265,15 @@ $(document).ready(function () {
     attachFileDownloadObserver();
     attachCoffeeButtonObserver();
     attachCoffeeExternalLinkObserver();
-    sendCoffeeExperimentAssignmentIfNeeded();
+    document.addEventListener('fullscreenchange', function () {
+        if (coffeeExitController) coffeeExitController.wake();
+        if (popupCountdownReady) showPopupWhenIdleIfReady();
+    });
+    ['click', 'focusout', 'transitionend'].forEach(function (type) {
+        document.addEventListener(type, function () {
+            if (popupCountdownReady) setTimeout(showPopupWhenIdleIfReady, 0);
+        }, true);
+    });
 
     getPopupEligibilityState();
     attachMapInteractionObserver();
