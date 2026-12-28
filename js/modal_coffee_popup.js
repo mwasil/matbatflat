@@ -550,6 +550,26 @@ function canOpenCoffeeAutomatically() {
         !document.querySelector('.modal.open');
 }
 
+function isCoffeeMenuOpen() {
+    const materialize = window.M;
+    if (materialize && materialize.Sidenav &&
+        Array.from(document.querySelectorAll('.sidenav')).some(function (element) {
+            const instance = materialize.Sidenav.getInstance(element);
+            return instance && (instance.isOpen || instance.isDragged);
+        })) return true;
+    if (materialize && materialize.Dropdown &&
+        Array.from(document.querySelectorAll('.dropdown-trigger')).some(function (element) {
+            const instance = materialize.Dropdown.getInstance(element);
+            return instance && instance.isOpen;
+        })) return true;
+    // Custom desktop navigation and non-Materialize dropdowns can also be open.
+    return Array.from(document.querySelectorAll(
+        '.nav-desktop-list .nav-menu-desktop-entry.is-open, .dropdown-content.active'
+    )).some(function (element) {
+        return element.getClientRects().length > 0 && window.getComputedStyle(element).visibility !== 'hidden';
+    });
+}
+
 function createCoffeeExitController() {
     const started = performance.now();
     let activeMs = 0, activeSince = null, meaningfulAt = started, motionAt = started;
@@ -568,8 +588,7 @@ function createCoffeeExitController() {
     const safe = () => {
         const focus = document.activeElement;
         const editing = focus && (focus.matches('input, textarea, select, [contenteditable="true"]'));
-        const menu = document.querySelector('.sidenav-overlay, .dropdown-content.active');
-        return active() && !pointers.size && !editing && !menu &&
+        return active() && !pointers.size && !editing && !isCoffeeMenuOpen() &&
             coffeeHasDesktopMouse() && canOpenCoffeeAutomatically();
     };
     function stop() {
@@ -642,6 +661,7 @@ function createCoffeeExitController() {
         if (!event.isTrusted) return;
         meaningfulAt = performance.now();
         check();
+        if (event.type === 'keydown') wake();
     }
     function down(event) {
         if (!event.isTrusted) return;
@@ -659,8 +679,10 @@ function createCoffeeExitController() {
         // Movement only postpones fallback. It never resets exit intent idle.
     }
     function exit(event) {
+        if (event.target && event.target.closest &&
+            event.target.closest('.nav-menu-desktop-entry.is-open')) wake();
         if (!event.isTrusted || event.pointerType !== 'mouse' || event.relatedTarget !== null ||
-            event.clientY < 0 || event.clientY > 10 || event.clientX < 0 ||
+            event.clientY > 10 || event.clientX < 0 ||
             event.clientX > window.innerWidth || !safe()) return;
         const now = performance.now();
         if (elapsed(now) >= 20000 && now - meaningfulAt >= 2000) open('exit_intent', now);
