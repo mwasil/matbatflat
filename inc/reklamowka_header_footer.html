@@ -43,6 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const slotId = 'wsmap-gam-mobile-map-banner-320x50';
     gamSlotElement.id = slotId;
     const parent = placement.parentElement;
+    window.WsGamDiagnosticPage?.bind(parent);
     let queued = false;
     let finished = false;
     let gamSlot = null;
@@ -94,45 +95,51 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateGamPlacement() {
       if (finished) return;
       if (!fits()) {
-        if (gamSlot) finish(true);
+        window.WsGamDiagnosticPage?.notFit();
+        if (gamSlot) { window.WsGamDiagnosticPage?.end(); finish(true); }
         else setPlacementHidden(true);
         return;
       }
       if (gamSlot || window.__wsmapGamMobileBannerInitialized) return;
       if (window.matchMedia('(min-width: 993px)').matches) { setPlacementHidden(true); return; }
       setPlacementHidden(false);
+      window.WsGamDiagnosticPage?.eligible();
       if (queued) return;
       queued = true;
       window.googletag = window.googletag || {};
       window.googletag.cmd = window.googletag.cmd || [];
-      if (typeof window.googletag.cmd.push !== 'function') { finish(false); return; }
+      if (typeof window.googletag.cmd.push !== 'function') { window.WsGamDiagnosticPage?.error('gpt_load_error'); finish(false); return; }
       let gptScript = document.querySelector('script[src*="securepubads.g.doubleclick.net/tag/js/gpt.js"]');
       if (!gptScript) {
         gptScript = document.createElement('script');
         gptScript.async = true;
         gptScript.crossOrigin = 'anonymous';
         gptScript.src = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
-        gptScript.addEventListener('error', () => finish(false), { once: true });
+        gptScript.addEventListener('error', () => { window.WsGamDiagnosticPage?.error('gpt_load_error'); finish(false); }, { once: true });
         document.head.appendChild(gptScript);
       } else {
-        gptScript.addEventListener('error', () => finish(false), { once: true });
+        gptScript.addEventListener('error', () => { window.WsGamDiagnosticPage?.error('gpt_load_error'); finish(false); }, { once: true });
       }
       window.googletag.cmd.push(() => {
         queued = false;
         if (finished) return;
         if (!fits() || window.matchMedia('(min-width: 993px)').matches) {
+          window.WsGamDiagnosticPage?.notFit();
           setPlacementHidden(true);
           return;
         }
+        let diagnosticPhase = 'define_error';
         try {
           const requestedSizes = availableWidth() >= 320 ? [[320, 50], [300, 50]] : [[300, 50]];
           gamSlot = window.googletag.defineSlot(
             '/23338591918/Mapa_Boczny_Panel/Mapa_Mobile_Banner_320x50', requestedSizes, slotId
           );
-          if (!gamSlot) { finish(false); return; }
+          if (!gamSlot) { window.WsGamDiagnosticPage?.error('define_error'); finish(false); return; }
+          diagnosticPhase = 'display_error';
           window.googletag.setConfig({ autoRefresh: { backForwardCache: false, heavyAds: false } });
           gamSlot.setConfig({ adExpansion: { enabled: false } });
           const pubads = window.googletag.pubads();
+          window.WsGamDiagnosticPage?.observe(pubads, gamSlot);
           pubads.addEventListener('slotRenderEnded', (event) => {
             if (event.slot !== gamSlot) return;
             const size = event.size;
@@ -144,7 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
           window.googletag.enableServices();
           window.__wsmapGamMobileBannerInitialized = true;
           window.googletag.display(slotId);
-        } catch (error) { finish(true); }
+        } catch (error) { window.WsGamDiagnosticPage?.error(diagnosticPhase); finish(true); }
       });
     }
     window.addEventListener('resize', scheduleGamPlacementUpdate);
