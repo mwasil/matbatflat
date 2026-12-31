@@ -48,24 +48,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let finished = false;
     let gamSlot = null;
     let observer = null;
-    let placementResizeFrame = null;
-    let observedParentWidth = parent.getBoundingClientRect().width;
-    function setPlacementHidden(hidden) {
-      if (placement.hidden !== hidden) placement.hidden = hidden;
-    }
-    function scheduleGamPlacementUpdate() {
-      if (placementResizeFrame !== null) return;
-      placementResizeFrame = window.requestAnimationFrame(() => {
-        placementResizeFrame = null;
-        updateGamPlacement();
-      });
-    }
-    function onParentResize() {
-      const width = parent.getBoundingClientRect().width;
-      if (width === observedParentWidth) return;
-      observedParentWidth = width;
-      scheduleGamPlacementUpdate();
-    }
     function availableWidth() {
       const style = window.getComputedStyle(parent);
       const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
@@ -83,26 +65,22 @@ document.addEventListener('DOMContentLoaded', () => {
         try { window.googletag.destroySlots([gamSlot]); } catch (error) { /* Stop without retrying. */ }
       }
       gamSlot = null;
-      setPlacementHidden(true);
+      placement.hidden = true;
       window.dispatchEvent(new CustomEvent('wsmap:mobile-ad-removed'));
-      window.removeEventListener('resize', scheduleGamPlacementUpdate);
+      window.removeEventListener('resize', updateGamPlacement);
       if (observer) observer.disconnect();
-      if (placementResizeFrame !== null) {
-        window.cancelAnimationFrame(placementResizeFrame);
-        placementResizeFrame = null;
-      }
     }
     function updateGamPlacement() {
       if (finished) return;
       if (!fits()) {
         window.WsGamDiagnosticPage?.notFit();
         if (gamSlot) { window.WsGamDiagnosticPage?.end(); finish(true); }
-        else setPlacementHidden(true);
+        else placement.hidden = true;
         return;
       }
       if (gamSlot || window.__wsmapGamMobileBannerInitialized) return;
-      if (window.matchMedia('(min-width: 993px)').matches) { setPlacementHidden(true); return; }
-      setPlacementHidden(false);
+      if (window.matchMedia('(min-width: 993px)').matches) { placement.hidden = true; return; }
+      placement.hidden = false;
       window.WsGamDiagnosticPage?.eligible();
       if (queued) return;
       queued = true;
@@ -125,7 +103,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (finished) return;
         if (!fits() || window.matchMedia('(min-width: 993px)').matches) {
           window.WsGamDiagnosticPage?.notFit();
-          setPlacementHidden(true);
+          placement.hidden = true;
           return;
         }
         let diagnosticPhase = 'define_error';
@@ -154,9 +132,9 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (error) { window.WsGamDiagnosticPage?.error(diagnosticPhase); finish(true); }
       });
     }
-    window.addEventListener('resize', scheduleGamPlacementUpdate);
+    window.addEventListener('resize', updateGamPlacement);
     if (typeof ResizeObserver === 'function') {
-      observer = new ResizeObserver(onParentResize);
+      observer = new ResizeObserver(updateGamPlacement);
       observer.observe(parent);
     }
     updateGamPlacement();
