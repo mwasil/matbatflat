@@ -87,6 +87,8 @@ document.addEventListener('DOMContentLoaded', () => {
       window.googletag = window.googletag || {};
       window.googletag.cmd = window.googletag.cmd || [];
       if (typeof window.googletag.cmd.push !== 'function') { window.WsGamDiagnosticPage?.error('gpt_load_error'); finish(false); return; }
+      window.__wsGamGptLoad?.start();
+      if (window.__wsGamGptLoad?.failed()) { window.WsGamDiagnosticPage?.error('gpt_load_error'); finish(false); return; }
       let gptScript = document.querySelector('script[src*="securepubads.g.doubleclick.net/tag/js/gpt.js"]');
       if (!gptScript) {
         gptScript = document.createElement('script');
@@ -129,6 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
           window.googletag.enableServices();
           window.__wsmapGamMobileBannerInitialized = true;
           window.googletag.display(slotId);
+          window.__wsGamGptLoad?.initialized();
         } catch (error) { window.WsGamDiagnosticPage?.error(diagnosticPhase); finish(true); }
       });
     }

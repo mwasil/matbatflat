@@ -1,0 +1,55 @@
+<script>
+(function () {
+  if (window.__wsGamGptLoad) return;
+  var started = false, ready = false, initialized = false, failed = false, timer;
+  var events = [], listeners = [];
+  function record(name) {
+    if (events.indexOf(name) !== -1) return;
+    events.push(name);
+    listeners.forEach(function (fn) { try { fn(name); } catch (_) {} });
+  }
+  function apiReady() {
+    ready = true;
+    clearTimeout(timer);
+    record('gam_gpt_api_ready');
+  }
+  function start() {
+    if (started) return;
+    started = true;
+    record('gam_gpt_load_started');
+    window.googletag = window.googletag || {};
+    window.googletag.cmd = window.googletag.cmd || [];
+    if (window.googletag.apiReady) { apiReady(); return; }
+    timer = setTimeout(function () { if (!ready) record('gam_gpt_ready_timeout'); }, 8000);
+    try { window.googletag.cmd.push(apiReady); } catch (_) {}
+    var script = document.querySelector('script[src*="securepubads.g.doubleclick.net/tag/js/gpt.js"]');
+    var existing = !!script;
+    if (!script) {
+      script = document.createElement('script');
+      script.async = true;
+      script.crossOrigin = 'anonymous';
+      script.src = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
+    }
+    script.addEventListener('load', function () { record('gam_gpt_script_loaded'); }, { once: true });
+    script.addEventListener('error', function () {
+      failed = true;
+      clearTimeout(timer);
+      record('gam_gpt_load_error');
+    }, { once: true });
+    if (!existing) document.head.appendChild(script);
+  }
+  window.__wsGamGptLoad = {
+    start: start,
+    failed: function () { return failed; },
+    initialized: function () { initialized = true; },
+    subscribe: function (fn) {
+      listeners.push(fn);
+      events.forEach(function (name) { try { fn(name); } catch (_) {} });
+    }
+  };
+  window.addEventListener('pagehide', function (event) {
+    if (!event.persisted && started && !initialized) record('gam_gpt_exit_before_init');
+  });
+  if (!window.matchMedia('(min-width: 993px)').matches) start();
+})();
+</script>

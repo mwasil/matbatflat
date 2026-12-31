@@ -2,6 +2,9 @@
 <html lang="pl">
 
 <head>
+  {if: in_array($page['template'] ?? '', ['content-map.html', 'content-map-adm.html', 'content-map-city.html', 'content-map-home.html', 'content-map-lasy.html', 'content-map-poland.html', 'map-3d.html'], true) && ($_GET['type'] ?? '') !== 'static'}
+  {template: inc/gam-gpt-head.html}
+  {/if}
   {$snippet.gtm-header}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
